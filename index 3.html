@@ -99,9 +99,34 @@ tbody tr:hover td{background:#fafbf7}
 .wms-ai-header button{background:rgba(255,255,255,.15);border:0;color:#fff;border-radius:8px;width:30px;height:30px;cursor:pointer}
 .wms-msg hr{border:0;border-top:1px solid #e3e9e0;margin:8px 0}
 .wms-ai-footer input{min-width:0}
+body:not(.cloud-authenticated) .app,body:not(.cloud-authenticated) #modal,body:not(.cloud-authenticated) #wms-ai-launcher,body:not(.cloud-authenticated) #wms-ai-drawer{display:none!important}
+.cloud-auth-gate{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:20px;background:linear-gradient(135deg,#193e32,#245845);font-family:"Work Sans",system-ui,sans-serif}
+.cloud-auth-gate[hidden]{display:none}
+.cloud-auth-card{width:min(420px,100%);background:#fff;border-radius:18px;padding:28px;box-shadow:0 20px 60px #10291f55}
+.cloud-auth-card h1{margin:0 0 8px;font-size:23px;color:#193e32}
+.cloud-auth-card p{color:#61716a;font-size:13px}
+.cloud-auth-card label{display:block;margin:14px 0 5px;font-weight:700;font-size:12px}
+.cloud-auth-card input{width:100%;padding:11px;border:1px solid #cbd6cb;border-radius:9px}
+.cloud-auth-card button{width:100%;margin-top:16px}
+.cloud-auth-error{min-height:20px;color:#a8372a;font-size:12px}
+.cloud-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cloud-status{font-size:11px;color:#61716a}
 </style>
 </head>
 <body>
+<div id="cloud-auth-gate" class="cloud-auth-gate">
+  <form id="cloud-signin-form" class="cloud-auth-card">
+    <h1>WMS Panadería Espiga de Oro</h1>
+    <p>Inicia sesión para acceder al inventario compartido.</p>
+    <label for="cloud-email">Correo electrónico</label>
+    <input id="cloud-email" type="email" autocomplete="username" required>
+    <label for="cloud-password">Contraseña</label>
+    <input id="cloud-password" type="password" autocomplete="current-password" required>
+    <button class="btn" type="submit">Iniciar sesión</button>
+    <div id="cloud-auth-error" class="cloud-auth-error" role="status" aria-live="polite"></div>
+    <button id="cloud-retry" class="btn alt" type="button" hidden>Reintentar conexión</button>
+  </form>
+</div>
 <div class="app">
 <aside class="sidebar no-print">
   <div class="brand">
@@ -119,15 +144,18 @@ tbody tr:hover td{background:#fafbf7}
     </div>
     <div class="actions flex flex-wrap gap-2">
       <button type="button" class="btn alt" onclick="navigate('ubicaciones')">Mapa de Bodega, Racks y Niveles</button>
+      <button type="button" class="btn alt" onclick="openScannerModal()">Escáner Barras / RFID</button>
       <button type="button" class="btn alt" onclick="navigate('ayuda')">Ayuda</button>
       <button type="button" class="btn" onclick="navigate('operaciones')">+ Registrar movimiento</button>
+      <button type="button" class="btn alt" id="cloud-signout">Cerrar sesión</button>
     </div>
   </header>
 
   <p class="notice small mb-4">
-    <strong>Sistema WMS Operativo:</strong> Gestión completa de inventario, precios unitarios por producto, fechas de vencimiento trazables y control de ubicación por Bodega, Rack y Nivel. Todos los cambios se guardan automáticamente en tu navegador.
+    <strong>Sistema WMS Operativo:</strong> Gestión completa de inventario, precios unitarios por producto, fechas de vencimiento trazables y control de ubicación por Bodega, Rack y Nivel.
   </p>
   <div id="message" role="status" aria-live="polite" class="small mb-2"></div>
+  <div id="cloud-sync-status" class="cloud-status mb-3" role="status" aria-live="polite"></div>
 
   <main>
     <!-- TABLERO -->
@@ -157,6 +185,7 @@ tbody tr:hover td{background:#fafbf7}
             <button type="button" class="btn alt" onclick="confirmAllPendingProducts()">✓ Confirmar todos los pendientes</button>
             <button type="button" class="btn alt" onclick="resetDemoData()">Restaurar datos base</button>
             <button type="button" class="btn" onclick="productDialog()">+ Nuevo producto</button>
+            <button type="button" class="btn alt" onclick="openScannerModal()">📷 Escáner Barras / RFID</button>
           </div>
         </div>
 
@@ -282,7 +311,7 @@ tbody tr:hover td{background:#fafbf7}
     <section id="reportes" class="view" aria-label="Reportes">
       <div class="flex justify-between flex-wrap gap-3 mb-3">
         <h2 class="font-bold text-xl">Reportes e Historial Valorizado</h2>
-        <button class="btn no-print" type="button" onclick="window.print()">Imprimir reporte</button>
+        <div class="flex gap-2 flex-wrap no-print"><button class="btn alt" type="button" onclick="exportFilteredProductsToExcel()">Exportar filtrado a Excel</button><button class="btn" type="button" onclick="window.print()">Imprimir reporte</button></div>
       </div>
       <div class="panel mb-4">
         <h3 class="font-bold mb-2">Resumen de existencias, ubicaciones y valorización en CLP</h3>
@@ -344,35 +373,39 @@ tbody tr:hover td{background:#fafbf7}
 
 <button id="wms-ai-launcher" type="button" aria-controls="wms-ai-drawer" aria-expanded="false"><span aria-hidden="true">✦</span> Copiloto IA<span id="wms-ai-badge" hidden>0</span></button>
 <aside id="wms-ai-drawer" class="hidden-ai" aria-label="Copiloto IA">
-<div class="wms-ai-header"><div><strong>Copiloto de bodega</strong><div style="font-size:11.5px;opacity:.8">Responde con los datos de tu inventario</div></div><button type="button" id="wms-ai-close" aria-label="Cerrar copiloto">✕</button></div>
+<div class="wms-ai-header"><div><strong>Copiloto de bodega</strong><div style="font-size:11.5px;opacity:.8">Análisis basado en los datos actuales del WMS</div></div><button type="button" id="wms-ai-close" aria-label="Cerrar copiloto">✕</button></div>
 <div class="wms-ai-tabs">
   <button type="button" class="wms-ai-tab active" data-aitab="chat">Asistente IA</button>
   <button type="button" class="wms-ai-tab" data-aitab="diag">Auditoría en Vivo</button>
   <button type="button" class="wms-ai-tab" data-aitab="tours">Guía Rápida</button>
 </div>
 
-<div id="wms-ai-view-chat" class="wms-ai-body"></div>
+<div id="wms-ai-view-chat" class="wms-ai-body" role="log" aria-live="polite" aria-label="Conversación con el copiloto"></div>
 <div id="wms-ai-view-diag" class="wms-ai-body" style="display:none;"></div>
 <div id="wms-ai-view-tours" class="wms-ai-body" style="display:none;"></div>
 
 <div class="wms-ai-suggestions">
-  <button type="button" class="wms-sug-pill" data-prompt="¿Cuál es la valorización total de mi bodega?">Valorización ($)</button>
-  <button type="button" class="wms-sug-pill" data-prompt="¿Dónde está ubicada la harina y el queso?">Buscar en racks</button>
-  <button type="button" class="wms-sug-pill" data-prompt="¿Qué productos están bajo ROP o por vencer?">Alertas ROP y FEFO</button>
+  <button type="button" class="wms-sug-pill" data-prompt="Dame un resumen del inventario">Resumen</button>
+  <button type="button" class="wms-sug-pill" data-prompt="¿Qué productos debo reponer primero?">Reposición</button>
+  <button type="button" class="wms-sug-pill" data-prompt="¿Qué lotes están vencidos o por vencer?">Alertas FEFO</button>
+  <button type="button" class="wms-sug-pill" data-prompt="¿Cuáles fueron los últimos movimientos?">Movimientos</button>
+  <button type="button" class="wms-sug-pill" data-prompt="¿Qué conteos tienen diferencias?">Conteos</button>
+  <button type="button" class="wms-sug-pill" data-prompt="¿Dónde está ubicada la harina integral?">Ubicación</button>
 </div>
 
 <form id="wms-ai-form" class="wms-ai-footer">
-  <input id="wms-ai-input" type="text" placeholder="Pregunta ubicación, precio, stock o vencimiento..." autocomplete="off">
+  <input id="wms-ai-input" type="text" placeholder="Consulta inventario, FEFO, reposición, proveedores, movimientos o conteos..." aria-label="Escribe tu consulta para el copiloto" autocomplete="off">
   <button type="submit">Enviar</button>
 </form>
 </aside>
 
 <!-- Firebase: agregar aquí, antes del script principal -->
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script>
   const firebaseConfig = {
-    apiKey: "TU_API_KEY",
+    apiKey: "AIzaSyArPBL8ttVtDK3OMommcqN4X3YM3xDyCiU",
     authDomain: "wms-espiga-de-oro.firebaseapp.com",
     projectId: "wms-espiga-de-oro",
     storageBucket: "wms-espiga-de-oro.firebasestorage.app",
@@ -383,9 +416,9 @@ tbody tr:hover td{background:#fafbf7}
 
   const firebaseApp = firebase.initializeApp(firebaseConfig);
   const firestoreDb = firebase.firestore();
+  firestoreDb.settings({ignoreUndefinedProperties: true});
 </script>
 
-<!-- Este es tu script original: déjalo intacto -->
 <script>
 // ==================== BASE: ESTADO Y UTILIDADES ====================
 const KEY = 'wms-espiga-v4';
@@ -408,7 +441,7 @@ const modules = [['tablero','Tablero'],['productos','Productos e inventario'],['
 let products = [], lots = [], suppliers = [], locations = [], people = [], counts = [], movements = [], settings = {};
 
 function openModal(t, h) { $('#modal-title').textContent = t; $('#modal-body').innerHTML = h; $('#modal').classList.add('open'); }
-function closeModal() { $('#modal').classList.remove('open'); $('#modal-body').innerHTML = ''; }
+function closeModal() { if (typeof stopBarcodeCamera === 'function') stopBarcodeCamera(); $('#modal').classList.remove('open'); $('#modal-body').innerHTML = ''; }
 let _nt;
 function notify(m, err) {
   const e = $('#message'); e.textContent = m; e.classList.toggle('err', !!err);
@@ -437,7 +470,7 @@ function seed() {
     ['Insumos Pastelería del Sur','Lunes','Jueves',3],
     ['Envases y Empaques Chile','Quincenal','Viernes',4]
   ].map(([name, orders, delivery, lead]) => ({id: uid(), name, orders, delivery, lead}));
-  
+
   people = [
     ['Angélica Mesa','Propietaria y Administración'],
     ['Camila Rojas','Jefa de bodega'],
@@ -457,7 +490,7 @@ function seed() {
     [CR,'Rack Frío 1','Nivel 2 (Medio)','Lácteos y cecinas','Queso mantecoso y jamón Vinter/San Jorge. FEFO estricto.'],
     [CR,'Rack Frío 1','Nivel 3 (Superior)','Huevos','Bandejas selladas de 30 unidades.'],
     [VR,'Exhibidor 1','Nivel 1 (Frente)','Pastelería terminada','Tortas y pasteles (vida útil 5-6 días, rebaja al 4° día).']
-  ].map(([warehouse, rack, level, zone, rule]) => ({id: uid(), warehouse, rack, level, zone, rule}));
+  ].map(([warehouse, rack, level, zone, rule]) => ({id: uid(), warehouse, rack, level, zone, rule, maxCapacity: 150}));
 
   // Catálogo detallado de la tarea y visitas de terreno
   const P = [
@@ -485,7 +518,7 @@ function seed() {
     const p = {
       id: uid(), sku: r[0], name: r[1], category: r[2], unit: r[3], abc: r[4], price: r[5], stock: r[6], expiry: exp,
       warehouse: r[8], rack: r[9], level: r[10], location: formatLoc(r[8], r[9], r[10]),
-      daily: r[11], lead: r[12], safety: r[13], rop: r[14], policy: r[15], supplier: r[16],
+      daily: r[11], lead: r[12], safety: r[13], rop: r[14], maxStock: Math.max(Number(r[14] || 0) * 2, Number(r[6] || 0)), policy: r[15], supplier: r[16],
       lot: pend ? 'Inicial por verificar' : 'LOT-' + r[0], status: isDeactivated ? 'Disponible' : r[17],
       shelfLife: 0, discountDay: 0, discount: 0, notes: r[18] || '', active: !isDeactivated, created: addDays(-30),
       manualReorderQty: null, manualReorderCost: null
@@ -525,6 +558,12 @@ function loadState() {
       products.forEach(p => {
         if (p.manualReorderQty === undefined) p.manualReorderQty = null;
         if (p.manualReorderCost === undefined) p.manualReorderCost = null;
+        if (p.maxStock === undefined || p.maxStock === null) {
+          p.maxStock = Math.max(Number(p.rop || 0) * 2, Number(p.stock || 0));
+        }
+      });
+      locations.forEach(l => {
+        if (l.maxCapacity === undefined || l.maxCapacity === null) l.maxCapacity = 150;
       });
       return;
     }
@@ -821,7 +860,7 @@ function ensureLocationCatalogExists(wh, rack, level) {
   if (!exists) {
     locations.push({
       id: uid(), warehouse: wh, rack: rack, level: level,
-      zone: 'General', rule: 'Coordenada registrada desde inventario.'
+      zone: 'General', rule: 'Coordenada registrada desde inventario.', maxCapacity: 150
     });
   }
 }
@@ -858,10 +897,13 @@ function productDialog(id = null, duplicate = false) {
     ${field('Lead time (días)','lead',v.lead??0,'number','min="0" step="0.001"')}
     ${field('Stock de seguridad','safety',v.safety??0,'number','min="0" step="0.001"')}
     ${field('ROP autorizado *','rop',v.rop??0,'number','required min="0" step="0.001"')}
+    ${field('Stock máximo *','maxStock',v.maxStock??Math.max(Number(v.rop??0)*2,Number(v.stock??0)),'number','required min="0" step="0.001"')}
     <div class="flex items-end"><button type="button" class="btn alt w-full" onclick="calculateRop()">Calcular ROP</button></div>
     ${sel('Rotación','policy',['FEFO','FIFO','General'],v.policy||'FIFO')}
     ${field('Proveedor','supplier',v.supplier||'')}
     ${field('Lote de referencia','lot',duplicate?'':v.lot)}
+    ${field('Código de barras (EAN / QR)','barcode',v.barcode||'')}
+    ${field('Tag RFID / EPC','rfidTag',v.rfidTag||'')}
     ${sel('Estado','status',['Disponible','Pendiente de confirmar','Bajo ROP','Próximo a vencer','En promoción','Agotado','Bloqueado','Desactivado'], p ? statusOf(p) : 'Disponible')}
     ${field('Vida útil (días)','shelfLife',v.shelfLife??0,'number','min="0"')}
     ${field('Día de rebaja','discountDay',v.discountDay??0,'number','min="0"')}
@@ -880,13 +922,15 @@ function productDialog(id = null, duplicate = false) {
     if (!sku || !name || !d.category.trim() || !d.unit.trim()) return notify('Completa SKU, nombre, categoría y unidad.', true);
     if (products.some(x => x.sku === sku && x.id !== (duplicate ? null : id))) return notify('Ese SKU ya está registrado.', true);
 
-    for (let k of ['stock', 'price', 'daily', 'lead', 'safety', 'rop', 'shelfLife', 'discountDay', 'discount']) {
+    for (let k of ['stock', 'price', 'daily', 'lead', 'safety', 'rop', 'maxStock', 'shelfLife', 'discountDay', 'discount']) {
       d[k] = Number(d[k]);
       if (!Number.isFinite(d[k]) || d[k] < 0) return notify('Revisa los valores numéricos: no pueden ser negativos.', true);
     }
+    if (d.stock > d.maxStock) return notify('El stock actual no puede superar el stock máximo definido.', true);
     if (d.discount > 100) return notify('La rebaja no puede superar 100%.', true);
 
     const oldSku = p ? p.sku : null;
+    const oldName = p ? p.name : null;
     d.sku = sku;
     d.name = name;
     d.warehouse = d.warehouse.trim();
@@ -901,10 +945,12 @@ function productDialog(id = null, duplicate = false) {
     if (p && !duplicate) {
       const diff = d.stock - p.stock;
       Object.assign(p, d);
+      const relatedLots = lots.filter(l => l.productId === p.id || (!l.productId && oldSku && l.sku === oldSku));
       if (oldSku && oldSku !== sku) {
-        lots.filter(l => l.productId === p.id).forEach(l => l.sku = sku);
+        relatedLots.forEach(l => l.sku = sku);
         counts.filter(c => c.productId === p.id).forEach(c => c.sku = sku);
       }
+      if (oldName !== name) relatedLots.forEach(l => l.name = name);
       if (diff) {
         adjustLots(p, diff, 'Actualización desde ficha');
         logMove('Ajuste de ficha', p, diff, {note: 'Stock editado en ficha.', responsible: 'Responsable en turno'});
@@ -1087,7 +1133,7 @@ function renderProducts() {
             </td>
             <td class="whitespace-nowrap">
               <strong>${p.stock} ${esc(p.unit)}</strong><br>
-              <span class="small muted">ROP: ${p.rop}</span>
+              <span class="small muted">ROP: ${p.rop} · Máx: ${p.maxStock ?? Math.max(Number(p.rop || 0) * 2, Number(p.stock || 0))}</span>
             </td>
             <td style="min-width:110px;">
               <input type="number" class="inline-edit font-bold text-right" min="0" step="1" value="${p.price}" title="Editar precio unitario" onchange="quickUpdatePrice('${p.id}', this.value)">
@@ -1566,7 +1612,7 @@ function renderLocationsView() {
             <div class="rack-level">
               <div class="flex justify-between items-center mb-2">
                 <span class="loc-tag">📍 ${esc(lvl.level)}</span>
-                <span class="small muted">${esc(lvl.zone || '')}</span>
+                <span class="small muted">${esc(lvl.zone || '')} · Máx: ${Number(lvl.maxCapacity ?? 150)}</span>
               </div>
               ${prodsHere.length ? prodsHere.map(p => `
                 <div class="p-2 mb-2 rounded-lg border border-emerald-100 bg-emerald-50/40 text-xs">
@@ -1614,7 +1660,7 @@ function renderLocationsView() {
                 <td><strong>${esc(l.rack)}</strong></td>
                 <td><span class="loc-tag">${esc(l.level)}</span></td>
                 <td><strong>${esc(l.zone)}</strong><br><span class="small muted">${esc(l.rule)}</span></td>
-                <td><strong>${countHere}</strong> productos</td>
+                <td><strong>${countHere}</strong> productos · Máx: <strong>${Number(l.maxCapacity ?? 150)}</strong> uds.</td>
                 <td class="whitespace-nowrap">${rowBtns(l.id, 'location')}</td>
               </tr>
             `;
@@ -1695,6 +1741,7 @@ function entityDialog(kind, id) {
         ${field('Rack / Estante *', 'rack', v.rack || 'Rack A', 'text', 'required placeholder="Ej: Rack A, Tarima 2"')}
         ${field('Nivel *', 'level', v.level || 'Nivel 1 (Inferior)', 'text', 'required placeholder="Ej: Nivel 1, Nivel 2, Nivel 3"')}
         ${field('Categoría / Uso', 'zone', v.zone || '', 'text', 'placeholder="Ej: Harinas, Lácteos"')}
+        ${field('Límite máx. capacidad (unidades) *', 'maxCapacity', v.maxCapacity ?? 150, 'number', 'required min="1" step="0.001"')}
         ${area('Regla de almacenamiento / layout', 'rule', v.rule || '')}
         <div class="span2 flex gap-2">
           <button class="btn" type="submit">Guardar ubicación</button>
@@ -1721,6 +1768,8 @@ function entityDialog(kind, id) {
       d.warehouse = d.warehouse.trim();
       d.rack = d.rack.trim();
       d.level = d.level.trim();
+      d.maxCapacity = Number(d.maxCapacity);
+      if (!Number.isFinite(d.maxCapacity) || d.maxCapacity <= 0) return notify('Ingresa un límite máximo de capacidad válido (> 0).', true);
       if (id) {
         Object.assign(v, d);
         products.forEach(p => {
@@ -1860,7 +1909,11 @@ renderCountForm();
 
 // ==================== COPILOTO IA ====================
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-const STOP = new Set('que los las del donde esta esta ubicada ubicado cual cuanto cuantos hay precio stock vence vencimiento total mis para por con bodega rack valorizacion productos estan bajo rop queda tengo'.split(' '));
+const AI_STOP_WORDS = new Set('a al algo algun alguna algunos algunas ahora ayuda articulo articulos bajo bajos bodega bodegas buen buenas bueno buenos buscar cambio cambios cantidad cantidades como con cual cuales cuanto cuanta cuantos cuesta costos cuando dame de del desde debo donde el ella en es esta estan existe existen fecha fechas fue fueron hay historial la las lista listar lo los mas me mi mis movimiento movimientos necesito nivel niveles no nombre nuevo nuevos o para por precio primero producto productos pronto proximo proximos proveedor proveedores que quien quienes quiero rack racks registrado registrados registrada registradas resumen seccion sin sobre son stock su suministra suministran suministro sus tengo total un una ubicacion ubicaciones valor valorizacion vencen vencer vencimiento vencimientos vencido vencidos vence ver y entrega entregan entregas'.split(' '));
+
+function aiTerms(q) {
+  return norm(q).split(/[^a-z0-9]+/).filter(word => word.length > 1 && !AI_STOP_WORDS.has(word));
+}
 
 function aiSay(role, html, actions = []) {
   const box = $('#wms-ai-view-chat'), d = document.createElement('div');
@@ -1868,57 +1921,263 @@ function aiSay(role, html, actions = []) {
   d.innerHTML = html + (actions.length ? `<div class="wms-ai-actions">${actions.map(a => `<button type="button" class="wms-chip-btn" data-go-ai="${a[1]}">${esc(a[0])}</button>`).join('')}</div>` : '');
   box.appendChild(d); box.scrollTop = box.scrollHeight;
 }
+
 function aiFind(q) {
-  const t = norm(q).split(/[^a-z0-9]+/).filter(w => w.length > 2 && !STOP.has(w));
-  return products.filter(p => p.active && t.some(w => norm(p.name + ' ' + p.sku).includes(w) || (w.length > 4 && norm(p.name).includes(w.slice(0, -1)))));
+  const query = norm(q), terms = aiTerms(q);
+  if (!terms.length) return [];
+  return products.map(product => {
+    const name = norm(product.name), sku = norm(product.sku);
+    const searchable = norm([product.name, product.sku, product.category, product.supplier, product.warehouse, product.rack, product.level].join(' '));
+    let score = sku && query.includes(sku) ? 100 : 0;
+    if (name.length > 3 && query.includes(name)) score += 70;
+    terms.forEach(term => {
+      if (sku.includes(term)) score += 12;
+      else if (name.split(' ').some(word => word === term)) score += 8;
+      else if (name.includes(term)) score += 5;
+      else if (searchable.includes(term)) score += 2;
+    });
+    return {product, score};
+  }).filter(result => result.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map(result => result.product);
 }
+
 function aiIssues() {
-  const act = products.filter(p => p.active), live = lots.filter(l => l.qty > 0 && l.expiry);
-  const expired = live.filter(l => days(l.expiry) < 0), soon = live.filter(l => days(l.expiry) >= 0 && days(l.expiry) <= settings.expiryWindow);
-  const rop = act.filter(p => p.stock <= p.rop), pend = act.filter(p => p.status === 'Pendiente de confirmar');
-  const noExp = act.filter(p => !p.expiry), diffs = counts.filter(c => !c.adjusted && Math.abs(c.system - c.physical) > 0.001);
-  return {expired, soon, rop, pend, noExp, diffs, total: expired.length + soon.length + rop.length + pend.length + diffs.length};
+  const active = products.filter(p => p.active !== false);
+  const liveLots = lots.filter(l => Number(l.qty) > 0);
+  const windowDays = Math.max(0, Number(settings.expiryWindow ?? 3));
+  const validExpiryLots = liveLots.filter(l => l.expiry && Number.isFinite(days(l.expiry)));
+  const expired = validExpiryLots.filter(l => days(l.expiry) < 0).sort((a, b) => a.expiry.localeCompare(b.expiry));
+  const soon = validExpiryLots.filter(l => days(l.expiry) >= 0 && days(l.expiry) <= windowDays).sort((a, b) => a.expiry.localeCompare(b.expiry));
+  const lowStock = active.filter(p => Number.isFinite(Number(p.stock)) && Number.isFinite(Number(p.rop)) && Number(p.stock) <= Number(p.rop));
+  const pendingProducts = active.filter(p => p.status === 'Pendiente de confirmar');
+  const unconfirmedLots = liveLots.filter(l => !l.confirmed || !l.expiry || !Number.isFinite(days(l.expiry)));
+  const noExpiry = active.filter(p => !p.expiry);
+  const countDifferences = counts.filter(c => !c.adjusted && Math.abs(Number(c.system) - Number(c.physical)) > 0.001);
+  const missingSupplier = active.filter(p => !String(p.supplier || '').trim());
+  const total = expired.length + soon.length + lowStock.length + pendingProducts.length + unconfirmedLots.length + noExpiry.length + countDifferences.length + missingSupplier.length;
+  return {active, expired, soon, lowStock, pendingProducts, unconfirmedLots, noExpiry, countDifferences, missingSupplier, total, windowDays};
 }
+
+const aiNumber = value => (Number(value) || 0).toLocaleString('es-CL', {maximumFractionDigits: 3});
+
+function aiProductLots(product) {
+  return lots.filter(l => l.productId === product.id || (!l.productId && norm(l.sku) === norm(product.sku)));
+}
+
+function aiProductCard(product) {
+  const productLots = aiProductLots(product).filter(l => Number(l.qty) > 0);
+  const nextLot = productLots.filter(l => l.expiry && Number.isFinite(days(l.expiry))).sort((a, b) => a.expiry.localeCompare(b.expiry))[0];
+  const expiry = nextLot ? `${esc(nextLot.expiry)} · lote ${esc(nextLot.code || 'sin código')}` : (product.expiry ? esc(product.expiry) : 'Sin fecha registrada');
+  return `<div><strong>${esc(product.name)}</strong> · SKU ${esc(product.sku)}<br>
+    Stock: <strong>${aiNumber(product.stock)} ${esc(product.unit || 'unid.')}</strong> · Estado: ${esc(statusOf(product))}<br>
+    Categoría: ${esc(product.category || 'Sin categoría')} · Ubicación: ${esc(product.location || 'Sin ubicación')}<br>
+    Precio unitario: ${clp(product.price)} · Valor del stock: ${clp(Number(product.stock || 0) * Number(product.price || 0))}<br>
+    Reposición: ${aiNumber(product.stock)} / ROP ${aiNumber(product.rop)} · Rotación ${esc(product.policy || 'sin definir')}<br>
+    Proveedor: ${esc(product.supplier || 'Sin proveedor')} · Próximo vencimiento: ${expiry}
+    ${product.notes ? `<br>Observaciones: ${esc(product.notes)}` : ''}</div>`;
+}
+
+function aiLotLine(lot) {
+  const remaining = lot.expiry && Number.isFinite(days(lot.expiry)) ? days(lot.expiry) : null;
+  const expiryText = remaining === null ? 'Sin vencimiento válido' :
+    remaining < 0 ? `Vencido hace ${aiNumber(Math.abs(remaining))} día(s)` :
+    remaining === 0 ? 'Vence hoy' : `Vence en ${aiNumber(remaining)} día(s)`;
+  return `<li><strong>${esc(lot.sku)} · ${esc(lot.name)}</strong> — lote ${esc(lot.code || 'sin código')}: ${aiNumber(lot.qty)} ${esc(lot.unit || 'unid.')} · ${esc(lot.location || 'Sin ubicación')} · ${expiryText} (${esc(lot.expiry || 'sin fecha')})</li>`;
+}
+
+function aiInventorySummary() {
+  const active = products.filter(p => p.active !== false);
+  const units = new Map();
+  active.forEach(p => {
+    const unit = p.unit || 'unidad';
+    units.set(unit, (units.get(unit) || 0) + (Number(p.stock) || 0));
+  });
+  const unitSummary = [...units.entries()].map(([unit, quantity]) => `${aiNumber(quantity)} ${esc(unit)}`).join(' · ') || 'Sin existencias registradas';
+  const value = active.reduce((sum, p) => sum + (Number(p.stock) || 0) * (Number(p.price) || 0), 0);
+  const byABC = ['A', 'B', 'C'].map(group => `${group}: ${active.filter(p => p.abc === group).length}`).join(' · ');
+  const issues = aiIssues();
+  return `<strong>Resumen del inventario activo</strong><br>
+    Productos activos: ${active.length}<br>
+    Existencias (separadas por unidad): ${unitSummary}<br>
+    Valorización estimada: <strong>${clp(value)}</strong><br>
+    Clasificación ABC: ${byABC}<br>
+    Alertas: ${issues.lowStock.length} bajo/s en ROP · ${issues.expired.length} lote(s) vencido(s) · ${issues.soon.length} por vencer en ${issues.windowDays} día(s).`;
+}
+
+function aiReorderAnswer(scope = products) {
+  const items = scope.filter(p => p.active !== false && Number(p.stock) <= Number(p.rop))
+    .map(p => {
+      const autoQty = Math.max(0, Math.ceil(2 * Number(p.rop || 0) - Number(p.stock || 0)));
+      const qty = p.manualReorderQty == null ? autoQty : Number(p.manualReorderQty);
+      const cost = p.manualReorderCost == null ? qty * Number(p.price || 0) : Number(p.manualReorderCost);
+      return {product: p, qty, cost, shortage: Number(p.rop || 0) - Number(p.stock || 0)};
+    }).sort((a, b) => b.shortage - a.shortage);
+  if (!items.length) return 'No hay productos activos bajo su punto de reposición.';
+  const rows = items.slice(0, 8).map(item =>
+    `<li><strong>${esc(item.product.name)}</strong> (${esc(item.product.sku)}): ${aiNumber(item.product.stock)} / ROP ${aiNumber(item.product.rop)} ${esc(item.product.unit)} · sugerido: ${aiNumber(item.qty)} · costo estimado: ${clp(item.cost)} · proveedor: ${esc(item.product.supplier || 'Sin proveedor')}</li>`
+  ).join('');
+  return `<strong>${items.length} producto(s) requieren revisión de reposición.</strong><ul>${rows}</ul><small>La cantidad automática sigue el criterio de pedido sugerido del WMS; revisa disponibilidad y proveedor antes de confirmar la compra.</small>`;
+}
+
 function aiAnswer(q) {
-  const n = norm(q), f = aiFind(q), act = products.filter(p => p.active), I = aiIssues();
-  const card = p => `<strong>${esc(p.name)}</strong> (${esc(p.sku)})<br>📍 ${esc(p.location)}<br>Stock: ${p.stock} ${esc(p.unit)} · ${clp(p.price)} c/u · Vence: ${esc(p.expiry || 'sin fecha')} · ${esc(statusOf(p))}`;
-  if (/valoriz|cuanto vale|valor total|cuanta plata/.test(n) && !f.length) {
-    const tot = act.reduce((s, p) => s + p.stock * p.price, 0), top = [...act].sort((a, b) => b.stock * b.price - a.stock * a.price).slice(0, 3);
-    return [`El inventario activo vale <strong>${clp(tot)}</strong> (${act.length} productos).<br>Los que más pesan: ${top.map(p => `${esc(p.name)} (${clp(p.stock * p.price)})`).join(', ')}.`, [['Ver reporte valorizado', 'reportes']]];
+  const n = norm(q), terms = aiTerms(q), matches = aiFind(q), issues = aiIssues();
+  const has = pattern => pattern.test(n);
+
+  if (has(/^(hola|buenos dias|buenas tardes|buenas noches|gracias|ayuda)\b/) || has(/que puedes hacer|como funciona|que informacion|que sabes/)) {
+    return ['Puedo consultar los datos actuales del WMS: existencias, productos y ubicaciones, lotes FEFO, vencimientos, reposición, valorización, proveedores, movimientos y conteos. También explico ROP, FIFO y FEFO. Prueba con “¿qué debo reponer?” o busca por nombre o SKU.', [['Ver inventario', 'productos'], ['Ver alertas', 'lotes']]];
   }
-  if (/rop|vencer|vencid|alerta|critic|reponer|pedir|urgente/.test(n) && !f.length) {
-    const L = [...I.expired.map(l => `⚠️ Vencido: ${esc(l.sku)} lote ${esc(l.code)} en ${esc(l.location)}`), ...I.soon.map(l => `⏳ Vence ${esc(l.expiry)}: ${esc(l.sku)} en ${esc(l.location)}`), ...I.rop.map(p => `📦 Bajo ROP: ${esc(p.name)} (${p.stock}/${p.rop})`)];
-    return [L.length ? L.slice(0, 8).join('<br>') : 'Todo en orden: no hay productos bajo ROP ni lotes por vencer.', [['Ver reposición', 'reposicion'], ['Ver lotes', 'lotes']]];
+  if (has(/agregar|crear|nuevo producto|editar producto|cambiar nombre|eliminar producto|borrar producto/)) {
+    return ['Para agregar o editar un producto, abre <strong>Productos e inventario</strong> y usa <strong>+ Nuevo producto</strong> o <strong>Ficha</strong> en su fila. Para quitarlo, usa <strong>Eliminar</strong>; el WMS conserva el movimiento de eliminación en el historial.', [['Ir a productos', 'productos']]];
   }
-  if (/pendiente|confirmar|sin fecha/.test(n)) return [I.pend.length ? `Faltan por confirmar:<br>${I.pend.map(p => '📝 ' + esc(p.name)).join('<br>')}` : 'No hay productos pendientes de confirmar ✓', [['Ir a productos', 'productos']]];
-  if (f.length) return [f.slice(0, 4).map(card).join('<hr>'), [['Ver mapa de bodega', 'ubicaciones']]];
-  return ['Puedo decirte dónde está un producto, su stock, precio o vencimiento, la valorización y las alertas. Prueba con “¿dónde está la harina?”.', []];
+  if (has(/que significa rop|que es rop|calcular rop/)) {
+    return ['El ROP (punto de reposición) es el nivel que dispara una compra. En este WMS se calcula como consumo diario × plazo de entrega + stock de seguridad. La cantidad sugerida se revisa en <strong>Reposición y ABC</strong>.', [['Ver reposición', 'reposicion']]];
+  }
+  if (has(/que significa fefo|que es fefo|que significa fifo|que es fifo/)) {
+    return ['FEFO prioriza el lote que vence primero; FIFO prioriza el lote que ingresó primero. La política asignada a cada producto se consulta en su ficha y se utiliza al descontar existencias.', [['Ver lotes', 'lotes'], ['Ver productos', 'productos']]];
+  }
+  if (has(/sin proveedor|sin suministrador/)) {
+    const missing = issues.missingSupplier;
+    const list = missing.slice(0, 10).map(p => `<li>${esc(p.name)} (${esc(p.sku)})</li>`).join('');
+    return [missing.length ? `<strong>${missing.length} producto(s) sin proveedor asignado</strong><ul>${list}</ul>` : 'Todos los productos activos tienen un proveedor asignado.', [['Ver productos', 'productos']]];
+  }
+  if (has(/sin vencimiento|sin fecha|pendiente|por confirmar|no confirmado/)) {
+    const list = issues.noExpiry.map(p => `<li>${esc(p.name)} (${esc(p.sku)}) · ${aiNumber(p.stock)} ${esc(p.unit)}</li>`);
+    issues.pendingProducts.forEach(p => list.push(`<li>${esc(p.name)} (${esc(p.sku)}) · producto pendiente de confirmar</li>`));
+    issues.unconfirmedLots.slice(0, 8).forEach(l => list.push(aiLotLine(l)));
+    return [list.length ? `<strong>${list.length} registro(s) requieren revisión</strong><ul>${list.slice(0, 12).join('')}</ul>` : 'No hay productos o lotes pendientes de confirmar ni productos sin vencimiento registrado.', [['Revisar productos', 'productos'], ['Revisar lotes', 'lotes']]];
+  }
+  if (has(/proveedor|proveedores|suministr|entrega|entregas/)) {
+    const productSuppliers = matches.map(p => p.supplier).filter(Boolean);
+    const supplierTerms = terms.filter(term => !matches.some(p => norm(p.name).includes(term) || norm(p.sku).includes(term)));
+    let selected = suppliers.filter(s => productSuppliers.some(name => norm(name) === norm(s.name)) || supplierTerms.some(term => norm(s.name).includes(term)));
+    if (!selected.length && !supplierTerms.length) selected = suppliers;
+    if (!selected.length) return ['No encuentro un proveedor con ese nombre en el catálogo. Puedes revisar el listado en <strong>Proveedores</strong>.', [['Ver proveedores', 'proveedores']]];
+    const rows = selected.slice(0, 8).map(s => {
+      const supplied = products.filter(p => norm(p.supplier) === norm(s.name));
+      return `<li><strong>${esc(s.name)}</strong> · pedido: ${esc(s.orders || 'sin calendario')} · entrega: ${esc(s.delivery || 'sin calendario')} · plazo: ${aiNumber(s.lead)} día(s) · productos: ${supplied.length ? supplied.map(p => esc(p.name)).join(', ') : 'ninguno asociado'}</li>`;
+    }).join('');
+    return [`<strong>Información de proveedores</strong><ul>${rows}</ul><small>El catálogo no registra teléfonos ni correos de contacto.</small>`, [['Ver proveedores', 'proveedores']]];
+  }
+  if (has(/movimiento|historial|recepcion|venta|produccion|merma|transferencia/)) {
+    let rows = matches.length
+      ? movements.filter(m => matches.some(p => norm(m.sku) === norm(p.sku) || norm(m.name) === norm(p.name)))
+      : movements;
+    rows = [...rows].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 7);
+    if (!rows.length) return ['No hay movimientos registrados para esa consulta.', [['Registrar movimiento', 'operaciones']]];
+    const list = rows.map(m => `<li>${esc(m.date)} · <strong>${esc(m.type)}</strong> · ${esc(m.sku)} ${esc(m.name)} · ${aiNumber(m.qty)} ${esc(m.unit)} · ${esc(m.location || 'Sin ubicación')} · responsable: ${esc(m.responsible || 'No indicado')}${m.note ? ` · ${esc(m.note)}` : ''}</li>`).join('');
+    return [`<strong>Últimos ${rows.length} movimiento(s)</strong><ul>${list}</ul>`, [['Ver reportes', 'reportes'], ['Registrar movimiento', 'operaciones']]];
+  }
+  if (has(/conteo|diferencia|discrepancia|fisico/)) {
+    const relevantCounts = matches.length
+      ? counts.filter(c => matches.some(p => p.id === c.productId || norm(p.sku) === norm(c.sku)))
+      : counts;
+    const rows = [...relevantCounts].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 8);
+    if (!rows.length) return ['Todavía no hay conteos cíclicos registrados.', [['Ir a conteo', 'conteo']]];
+    const list = rows.map(c => {
+      const difference = Number(c.physical) - Number(c.system);
+      return `<li>${esc(c.date)} · <strong>${esc(c.name)} (${esc(c.sku)})</strong> · sistema: ${aiNumber(c.system)} · físico: ${aiNumber(c.physical)} · diferencia: ${aiNumber(difference)} · ${c.adjusted ? 'ajustado' : 'pendiente de autorización'} · responsable: ${esc(c.responsible || 'No indicado')}</li>`;
+    }).join('');
+    return [`<strong>Conteos cíclicos recientes</strong><ul>${list}</ul>`, [['Ir a conteo', 'conteo']]];
+  }
+  if (has(/venc|caduc|expir|fefo|lote/)) {
+    let lotsToShow;
+    if (matches.length) {
+      const productIds = new Set(matches.map(p => p.id));
+      const skus = new Set(matches.map(p => norm(p.sku)));
+      lotsToShow = lots.filter(l => Number(l.qty) > 0 && (productIds.has(l.productId) || skus.has(norm(l.sku))));
+      if (has(/vencido|caducado|expirado/) && !has(/por vencer|proximo/)) lotsToShow = lotsToShow.filter(l => l.expiry && Number.isFinite(days(l.expiry)) && days(l.expiry) < 0);
+      else if (has(/proximo|por vencer/)) lotsToShow = lotsToShow.filter(l => l.expiry && Number.isFinite(days(l.expiry)) && days(l.expiry) >= 0 && days(l.expiry) <= issues.windowDays);
+    } else {
+      lotsToShow = has(/vencido|caducado|expirado/) && !has(/por vencer|proximo/)
+        ? issues.expired
+        : [...issues.expired, ...issues.soon, ...issues.unconfirmedLots];
+    }
+    lotsToShow = [...new Map(lotsToShow.map(l => [l.id, l])).values()].sort((a, b) => String(a.expiry || '9999').localeCompare(String(b.expiry || '9999')));
+    if (!lotsToShow.length) return ['No hay lotes que coincidan con esa consulta en los datos actuales.', [['Ver lotes', 'lotes']]];
+    return [`<strong>${lotsToShow.length} lote(s) para revisar</strong><ul>${lotsToShow.slice(0, 10).map(aiLotLine).join('')}</ul>`, [['Ver lotes FEFO', 'lotes']]];
+  }
+  if (has(/reponer|reposicion|pedido|comprar|compra|rop|bajo stock|agotado/)) {
+    return [aiReorderAnswer(matches.length ? matches : products), [['Ver reposición y ABC', 'reposicion'], ['Ver productos', 'productos']]];
+  }
+  if (has(/valor|valoriz|cuanta plata|cuanto vale|costo total|inventario total/)) {
+    const active = products.filter(p => p.active !== false);
+    const value = active.reduce((sum, p) => sum + (Number(p.stock) || 0) * (Number(p.price) || 0), 0);
+    const top = [...active].sort((a, b) => (Number(b.stock) || 0) * (Number(b.price) || 0) - (Number(a.stock) || 0) * (Number(a.price) || 0)).slice(0, 5);
+    const list = top.map(p => `<li>${esc(p.name)} (${esc(p.sku)}): ${aiNumber(p.stock)} ${esc(p.unit)} × ${clp(p.price)} = ${clp(Number(p.stock || 0) * Number(p.price || 0))}</li>`).join('');
+    return [`Valorización estimada del inventario activo: <strong>${clp(value)}</strong> en ${active.length} producto(s).<br><strong>Mayor valor en stock:</strong><ul>${list || '<li>Sin productos activos.</li>'}</ul>`, [['Ver reporte valorizado', 'reportes']]];
+  }
+  if (has(/resumen|inventario|panorama|existencias|que hay|stock total|cuantos productos|productos hay/) && !matches.length) {
+    if (!products.length) return ['El inventario sincronizado aún no tiene productos. No se muestran aquí los datos locales que no se hayan cargado a Firestore.', [['Ver productos', 'productos']]];
+    return [aiInventorySummary(), [['Ver productos', 'productos'], ['Ver reportes', 'reportes']]];
+  }
+  if (has(/direccion|temporada|horario|meta de|objetivo/)) {
+    return [`<strong>Configuración registrada</strong><br>Dirección: ${esc(settings.address || 'Sin registrar')}<br>Temporada: ${esc(settings.season || 'Sin registrar')}<br>Horario de mayor demanda: ${esc(settings.demandPeaks || 'Sin registrar')}<br>Ventana de vencimiento: ${aiNumber(settings.expiryWindow ?? 3)} día(s)<br>Meta de exactitud: ${aiNumber(settings.targetAccuracy ?? 0)}%.`, [['Ver configuración', 'configuracion']]];
+  }
+  if (has(/responsable|encargado|personal|equipo/)) {
+    const list = people.map(person => `<li><strong>${esc(person.name)}</strong> · ${esc(person.role || 'Rol sin registrar')}</li>`).join('');
+    return [list ? `<strong>Responsables registrados</strong><ul>${list}</ul>` : 'No hay responsables registrados en el sistema.', [['Ver responsables', 'responsables']]];
+  }
+  if (has(/catalogo|listado|lista de productos|productos registrados/)) {
+    const active = products.filter(p => p.active !== false);
+    const list = active.slice(0, 12).map(p => `<li>${esc(p.sku)} · ${esc(p.name)} · ${aiNumber(p.stock)} ${esc(p.unit)}</li>`).join('');
+    return [`<strong>${active.length} producto(s) activo(s)</strong><ul>${list}</ul>${active.length > 12 ? '<small>Mostrando los primeros 12; filtra el catálogo por SKU o nombre para buscar uno en particular.</small>' : ''}`, [['Ver catálogo', 'productos']]];
+  }
+  if (has(/abc|clasificacion/)) {
+    const active = products.filter(p => p.active !== false);
+    const groups = ['A', 'B', 'C'].map(group => {
+      const rows = active.filter(p => p.abc === group);
+      const value = rows.reduce((sum, p) => sum + (Number(p.stock) || 0) * (Number(p.price) || 0), 0);
+      return `<li><strong>Clase ${group}</strong>: ${rows.length} producto(s) · ${clp(value)} valorizados</li>`;
+    }).join('');
+    return [`<strong>Clasificación ABC del inventario activo</strong><ul>${groups}</ul>`, [['Ver reposición y ABC', 'reposicion']]];
+  }
+  if (matches.length) {
+    const cards = matches.slice(0, 5).map(aiProductCard).join('<hr>');
+    const extra = matches.length > 5 ? `<p>Mostrando 5 de ${matches.length} coincidencias; afina la búsqueda por nombre o SKU.</p>` : '';
+    return [`${cards}${extra}`, [['Ver productos', 'productos'], ['Ver ubicaciones', 'ubicaciones']]];
+  }
+  if (terms.length) return [`No encontré coincidencias para “${esc(q.trim())}”. Prueba con el nombre exacto o el SKU, o revisa el catálogo de productos.`, [['Buscar productos', 'productos']]];
+  return ['Puedo resumir el inventario, buscar un producto por nombre o SKU, revisar lotes y vencimientos, sugerir reposición y consultar proveedores, movimientos y conteos. Las respuestas se calculan con los datos actuales del WMS.', [['Ver inventario', 'productos'], ['Ver alertas', 'lotes']]];
 }
+
 function aiSend(q) {
   q = q.trim(); if (!q) return;
   aiSay('user', esc(q));
   const [html, acts] = aiAnswer(q); setTimeout(() => aiSay('bot', html, acts), 250);
 }
+
 function aiRefresh() {
-  const I = aiIssues(), b = $('#wms-ai-badge');
-  b.textContent = I.total; b.hidden = !I.total;
-  const row = (ic, txt, go) => `<div class="wms-msg bot">${ic} ${txt}${go ? `<div class="wms-ai-actions"><button type="button" class="wms-chip-btn" data-go-ai="${go[1]}">${go[0]}</button></div>` : ''}</div>`;
+  const issues = aiIssues(), badge = $('#wms-ai-badge');
+  badge.textContent = issues.total > 99 ? '99+' : issues.total;
+  badge.hidden = !issues.total;
+  const row = (icon, title, detail, action, view) => `<div class="wms-msg bot">${icon} <strong>${title}</strong><br>${detail}<div class="wms-ai-actions"><button type="button" class="wms-chip-btn" data-go-ai="${view}">${action}</button></div></div>`;
   const rows = [];
-  if (I.expired.length) rows.push(row('⚠️', `<strong>${I.expired.length}</strong> lote(s) vencido(s). Sácalos de la venta o regístralos como merma.`, ['Ver lotes', 'lotes']));
-  if (I.soon.length) rows.push(row('⏳', `<strong>${I.soon.length}</strong> lote(s) vencen en ${settings.expiryWindow} días o menos. Úsalos primero (FEFO).`, ['Ver lotes', 'lotes']));
-  if (I.rop.length) rows.push(row('📦', `<strong>${I.rop.length}</strong> producto(s) bajo el punto de reposición.`, ['Ver reposición', 'reposicion']));
-  if (I.pend.length) rows.push(row('📝', `<strong>${I.pend.length}</strong> producto(s) pendientes de confirmar.`, ['Confirmar', 'productos']));
-  if (I.diffs.length) rows.push(row('🔢', `<strong>${I.diffs.length}</strong> diferencia(s) de conteo sin ajustar.`, ['Ir a conteo', 'conteo']));
-  $('#wms-ai-view-diag').innerHTML = rows.join('') || row('✅', 'Sin problemas detectados. La bodega está al día.');
+  if (issues.expired.length) rows.push(row('⛔', `${issues.expired.length} lote(s) vencido(s)`, 'Revisa su estado y registra merma o baja según corresponda.', 'Revisar lotes', 'lotes'));
+  if (issues.soon.length) rows.push(row('⏳', `${issues.soon.length} lote(s) por vencer`, `Vencen dentro de ${issues.windowDays} día(s); prioriza su salida con FEFO.`, 'Ver lotes', 'lotes'));
+  if (issues.lowStock.length) rows.push(row('📦', `${issues.lowStock.length} producto(s) bajo ROP`, 'Revisa las cantidades sugeridas antes de confirmar pedidos.', 'Ver reposición', 'reposicion'));
+  if (issues.unconfirmedLots.length) rows.push(row('🔎', `${issues.unconfirmedLots.length} lote(s) por verificar`, 'Confirma código, fecha de vencimiento y cantidad.', 'Revisar lotes', 'lotes'));
+  if (issues.countDifferences.length) rows.push(row('🔢', `${issues.countDifferences.length} diferencia(s) de conteo`, 'Hay conteos pendientes de autorización o ajuste.', 'Ver conteos', 'conteo'));
+  if (issues.noExpiry.length) rows.push(row('📅', `${issues.noExpiry.length} producto(s) sin vencimiento`, 'Completa la fecha en la ficha o confirma que no aplica.', 'Completar productos', 'productos'));
+  if (issues.missingSupplier.length) rows.push(row('🏷️', `${issues.missingSupplier.length} producto(s) sin proveedor`, 'Asigna un proveedor para facilitar la reposición.', 'Ver productos', 'productos'));
+  if (!rows.length) {
+    rows.push(products.length
+      ? row('✅', 'Sin alertas detectadas', 'No se encontraron vencimientos, diferencias o productos bajo ROP con los datos actuales.', 'Ver inventario', 'productos')
+      : row('ℹ️', 'Inventario sin datos', 'Aún no hay productos cargados en el inventario sincronizado.', 'Ver productos', 'productos'));
+  }
+  $('#wms-ai-view-diag').innerHTML = rows.join('');
 }
 const _renderAll = renderAll;
 renderAll = function () { _renderAll(); aiRefresh(); };
 
 $('#wms-ai-view-tours').innerHTML = [
   ['Registrar una recepción', 'Elige “Recepción”, completa proveedor, guía, lote, vencimiento y ubicación.', 'operaciones'],
-  ['Cambiar un SKU, precio o vencimiento', 'Edita directamente en la tabla de productos; se guarda solo.', 'productos'],
+  ['Editar la ficha de producto', 'En Productos e inventario, elige “Ficha” para cambiar nombre, SKU, precio, proveedor, stock o datos de reposición.', 'productos'],
+  ['Revisar vencimientos FEFO', 'Consulta lotes por fecha y verifica los que están próximos a vencer o pendientes de confirmar.', 'lotes'],
   ['Reubicar un producto', 'En el mapa, usa “Mover a” dentro de la tarjeta del producto.', 'ubicaciones'],
-  ['Editar pedido sugerido o costo', 'En Reposición y ABC puedes escribir cantidades o costos personalizados.', 'reposicion']
+  ['Revisar reposición', 'En Reposición y ABC compara el stock con el ROP y ajusta el pedido sugerido o su costo.', 'reposicion'],
+  ['Consultar movimientos', 'En Reportes revisa recepciones, producción, ventas, mermas y ajustes registrados.', 'reportes'],
+  ['Revisar conteos', 'Registra cantidades físicas y deja diferencias pendientes de autorización antes de ajustar stock.', 'conteo']
 ].map(t => `<div class="wms-msg bot"><strong>${t[0]}</strong><br>${t[1]}<div class="wms-ai-actions"><button type="button" class="wms-chip-btn" data-go-ai="${t[2]}">Ir allí</button></div></div>`).join('');
 
 function aiToggle(open) {
@@ -1938,8 +2197,689 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-go-ai]');
   if (b) { navigate(b.dataset.goAi); if (innerWidth < 700) aiToggle(false); }
 });
-aiSay('bot', 'Hola 👋 Soy el copiloto de la bodega. Pregúntame por ubicación, stock, precio o vencimiento de cualquier producto.');
+aiSay('bot', 'Hola 👋 Soy el copiloto de bodega. Respondo con los datos actuales del WMS: existencias, ubicaciones, lotes FEFO, reposición, proveedores, movimientos y conteos. Puedes buscar por nombre o SKU, y usar las sugerencias para empezar.');
 aiRefresh();
+
+// ==================== INTERFAZ CÓDIGO DE BARRAS + RFID ====================
+let rfidPort = null;
+let rfidReader = null;
+let rfidReading = false;
+let barcodeStream = null;
+let barcodeRaf = null;
+
+function findProductByScanCode(rawCode) {
+  const clean = String(rawCode || '').trim().toLowerCase();
+  if (!clean) return null;
+
+  const byProduct = products.find(p =>
+    String(p.barcode || '').trim().toLowerCase() === clean ||
+    String(p.rfidTag || '').trim().toLowerCase() === clean ||
+    String(p.sku || '').trim().toLowerCase() === clean
+  );
+  if (byProduct) return byProduct;
+
+  const lotMatch = lots.find(l => String(l.code || '').trim().toLowerCase() === clean);
+  if (lotMatch) {
+    return products.find(p => p.id === lotMatch.productId || String(p.sku || '').toLowerCase() === String(lotMatch.sku || '').toLowerCase()) || null;
+  }
+  return null;
+}
+
+function handleScannedCode(rawCode) {
+  const code = String(rawCode || '').trim();
+  if (!code) return notify('Ingresa o escanea un código de barras, SKU o Tag RFID.', true);
+
+  const input = $('#scan-code-input');
+  if (input) input.value = code;
+
+  const prod = findProductByScanCode(code);
+  const resultBox = $('#scan-result-box');
+  if (!resultBox) return;
+
+  if (!prod) {
+    resultBox.innerHTML = `
+      <div class="notice small">
+        <strong>Código ingresado / leído:</strong> <code>${esc(code)}</code> — No está asociado a ningún producto ni lote.<br>
+        <div class="flex flex-wrap gap-2 mt-2">
+          <button type="button" class="btn-xs" id="scan-link-existing">Vincular a producto existente</button>
+          <button type="button" class="btn-xs" id="scan-create-new">+ Crear producto con este código</button>
+        </div>
+      </div>`;
+    $('#scan-link-existing')?.addEventListener('click', () => openLinkCodeModal(code));
+    $('#scan-create-new')?.addEventListener('click', () => {
+      closeScannerModal();
+      productDialog();
+      const bcInput = $('#f-barcode');
+      if (bcInput && !bcInput.value) bcInput.value = code;
+    });
+    return;
+  }
+
+  resultBox.innerHTML = `
+    <div class="panel" style="padding:14px;">
+      <div class="flex justify-between items-start gap-2">
+        <div>
+          <span class="pill">Encontrado</span>
+          <h3 class="font-bold text-base mt-1">${esc(prod.sku)} · ${esc(prod.name)}</h3>
+          <div class="small muted">Ubicación: <strong>${esc(prod.location)}</strong> · Stock actual: <strong>${prod.stock} ${esc(prod.unit)}</strong></div>
+          <div class="small muted">Código de barras: <strong>${esc(prod.barcode || '—')}</strong> · Tag RFID: <strong>${esc(prod.rfidTag || '—')}</strong></div>
+        </div>
+        ${badge(statusOf(prod))}
+      </div>
+      <div class="grid grid-cols-3 gap-2 mt-3">
+        <label class="small">Cantidad
+          <input id="scan-qty" type="number" min="0.001" step="0.001" value="1" class="inline-edit">
+        </label>
+        <label class="small">Operación rápida
+          <select id="scan-op" class="inline-edit">
+            <option value="Recepción">+ Recepción (entrada)</option>
+            <option value="Venta">- Venta (salida)</option>
+            <option value="Producción">- Producción (consumo)</option>
+            <option value="Merma / baja">- Merma / baja</option>
+          </select>
+        </label>
+        <label class="small">Responsable
+          <select id="scan-person" class="inline-edit">
+            ${options(people.map(x => x.name), people[0]?.name || '')}
+          </select>
+        </label>
+      </div>
+      <div class="flex flex-wrap gap-2 mt-3">
+        <button type="button" class="btn" id="scan-apply-move">Aplicar movimiento</button>
+        <button type="button" class="btn alt" id="scan-edit-prod">Editar producto</button>
+      </div>
+    </div>`;
+
+  $('#scan-apply-move')?.addEventListener('click', () => {
+    const qty = Number($('#scan-qty')?.value || 0);
+    const op = $('#scan-op')?.value || 'Venta';
+    const resp = $('#scan-person')?.value || 'Responsable en turno';
+    if (!Number.isFinite(qty) || qty <= 0) return notify('Ingresa una cantidad mayor que cero.', true);
+
+    if (op === 'Recepción') {
+      prod.stock = Math.round((prod.stock + qty) * 1000) / 1000;
+      adjustLots(prod, qty, 'Lectura escáner / manual');
+      logMove('Recepción', prod, qty, { responsible: resp, note: `Ingreso por código (${code})` });
+    } else {
+      if (qty > prod.stock + 1e-8) return notify(`Stock insuficiente: hay ${prod.stock} ${prod.unit}.`, true);
+      let remain = qty;
+      for (const l of orderedLots(prod)) {
+        const take = Math.min(l.qty, remain);
+        l.qty -= take;
+        remain -= take;
+        if (remain <= 1e-8) break;
+      }
+      prod.stock = Math.max(0, Math.round((prod.stock - qty) * 1000) / 1000);
+      if (prod.stock === 0) prod.status = 'Agotado';
+      logMove(op, prod, -qty, { responsible: resp, note: `Salida por código (${code})` });
+    }
+    saveState();
+    notify(`${op} registrada para ${prod.sku} (${qty} ${prod.unit}).`);
+    renderAll();
+    const box = $('#scan-result-box');
+    if (box) {
+      box.innerHTML = `<div class="notice small"><strong>Listo:</strong> ${esc(op)} registrada para <strong>${esc(prod.sku)}</strong>. Nuevo stock: <strong>${prod.stock} ${esc(prod.unit)}</strong>.</div>`;
+    }
+  });
+
+  $('#scan-edit-prod')?.addEventListener('click', () => {
+    closeScannerModal();
+    productDialog(prod.id);
+  });
+}
+
+function openLinkCodeModal(code) {
+  openModal('Vincular código a producto', `
+    <form id="link-code-form" class="fields">
+      <label class="span2">Código de barras / Tag RFID
+        <input type="text" value="${esc(code)}" readonly>
+      </label>
+      <label class="span2">Producto
+        <select id="link-prod-id" required>
+          ${products.map(p => `<option value="${p.id}">${esc(p.sku)} · ${esc(p.name)}</option>`).join('')}
+        </select>
+      </label>
+      <label class="span2">Guardar como
+        <select id="link-code-type">
+          <option value="barcode">Código de barras (EAN / QR)</option>
+          <option value="rfidTag">Tag RFID / EPC</option>
+        </select>
+      </label>
+      <div class="span2 flex gap-2">
+        <button class="btn" type="submit">Guardar vínculo</button>
+        <button class="btn alt" type="button" onclick="closeModal()">Cancelar</button>
+      </div>
+    </form>
+  `);
+  $('#link-code-form').onsubmit = e => {
+    e.preventDefault();
+    const p = products.find(x => x.id === $('#link-prod-id').value);
+    const fieldTarget = $('#link-code-type').value;
+    if (!p) return;
+    p[fieldTarget] = code;
+    saveState();
+    closeModal();
+    notify(`Código ${code} vinculado a ${p.sku}.`);
+    renderAll();
+  };
+}
+
+async function toggleBarcodeCamera() {
+  const video = $('#scan-video');
+  if (!video) return;
+  if (barcodeStream) {
+    stopBarcodeCamera();
+    return;
+  }
+  if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) {
+    notify('Este navegador no soporta BarcodeDetector nativo; usa ingreso manual o lector USB/Bluetooth.', true);
+    return;
+  }
+  try {
+    const detector = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'code_128', 'code_39', 'qr_code'] });
+    barcodeStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    video.srcObject = barcodeStream;
+    video.hidden = false;
+    await video.play();
+
+    const loop = async () => {
+      if (!barcodeStream) return;
+      try {
+        const codes = await detector.detect(video);
+        if (codes.length && codes[0].rawValue) {
+          handleScannedCode(codes[0].rawValue);
+        }
+      } catch (_) {}
+      barcodeRaf = requestAnimationFrame(loop);
+    };
+    barcodeRaf = requestAnimationFrame(loop);
+  } catch (err) {
+    notify('No se pudo acceder a la cámara.', true);
+  }
+}
+
+function stopBarcodeCamera() {
+  if (barcodeRaf) cancelAnimationFrame(barcodeRaf);
+  barcodeRaf = null;
+  if (barcodeStream) {
+    barcodeStream.getTracks().forEach(t => t.stop());
+    barcodeStream = null;
+  }
+  const video = $('#scan-video');
+  if (video) {
+    video.pause();
+    video.srcObject = null;
+    video.hidden = true;
+  }
+}
+
+async function toggleSerialRfid() {
+  if (rfidReading) {
+    rfidReading = false;
+    try { await rfidReader?.cancel(); } catch (_) {}
+    try { await rfidPort?.close(); } catch (_) {}
+    rfidReader = null;
+    rfidPort = null;
+    notify('Lector RFID Serial desconectado.');
+    return;
+  }
+  if (!('serial' in navigator)) {
+    notify('Web Serial no está disponible aquí. Escribe o pega el Tag RFID manualmente en el campo de código.', true);
+    return;
+  }
+  try {
+    rfidPort = await navigator.serial.requestPort();
+    await rfidPort.open({ baudRate: 9600 });
+    rfidReading = true;
+    notify('Lector RFID Serial conectado.');
+
+    const decoder = new TextDecoder();
+    let buffer = '';
+    while (rfidPort.readable && rfidReading) {
+      rfidReader = rfidPort.readable.getReader();
+      try {
+        while (true) {
+          const { value, done } = await rfidReader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split(/\r?\n/);
+          buffer = lines.pop() || '';
+          for (const line of lines) {
+            if (line.trim()) handleScannedCode(line.trim());
+          }
+        }
+      } finally {
+        rfidReader.releaseLock();
+      }
+    }
+  } catch (err) {
+    notify('No se pudo conectar el lector RFID Serial.', true);
+  }
+}
+
+function openScannerModal() {
+  openModal('Escáner · Código de Barras y RFID', `
+    <div class="space-y-3">
+      <p class="small muted">Escribe o pega el código de barras, Tag RFID o SKU manualmente (y presiona Enter o Buscar), o usa cámara / RFID Serial si el dispositivo lo soporta.</p>
+      <div class="flex gap-2">
+        <input id="scan-code-input" type="text" placeholder="Ingreso manual: escribe o pega SKU, código de barras o Tag RFID..." autocomplete="off">
+        <button type="button" class="btn" id="scan-search-btn">Buscar / Aplicar</button>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="btn alt" id="scan-cam-btn">📷 Cámara (Barras/QR)</button>
+        <button type="button" class="btn alt" id="scan-rfid-btn">📡 Conectar RFID Serial</button>
+      </div>
+      <video id="scan-video" hidden style="width:100%; max-height:220px; border-radius:12px; background:#000;"></video>
+      <div id="scan-result-box"></div>
+    </div>
+  `);
+
+  const input = $('#scan-code-input');
+  input.focus();
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleScannedCode(input.value);
+    }
+  });
+  $('#scan-search-btn').onclick = () => handleScannedCode(input.value);
+  $('#scan-cam-btn').onclick = toggleBarcodeCamera;
+  $('#scan-rfid-btn').onclick = toggleSerialRfid;
+}
+
+function closeScannerModal() {
+  stopBarcodeCamera();
+  closeModal();
+}
+
+</script>
+<script>
+const cloudAuth = firebase.auth();
+const cloudRoot = firestoreDb.collection('wmsData').doc('espiga-oro');
+const cloudArrayNames = ['products', 'lots', 'suppliers', 'locations', 'people', 'counts', 'movements'];
+const cloudListenerNames = [...cloudArrayNames, 'settings'];
+const cloudLocalBackupKey = KEY + '-local-backup';
+let cloudReady = false;
+let cloudApplying = false;
+let cloudPendingWrites = 0;
+let cloudListeners = [];
+let cloudLatest = {};
+let cloudBaseline = null;
+let cloudLastQueuedState = null;
+let cloudWriteQueue = Promise.resolve();
+let cloudInitialising = false;
+
+function cloudClone(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function cloudCaptureState() {
+  return {
+    products: cloudClone(products),
+    lots: cloudClone(lots),
+    suppliers: cloudClone(suppliers),
+    locations: cloudClone(locations),
+    people: cloudClone(people),
+    counts: cloudClone(counts),
+    movements: cloudClone(movements),
+    settings: cloudClone(settings)
+  };
+}
+
+function cloudStable(value) {
+  if (Array.isArray(value)) return '[' + value.map(cloudStable).join(',') + ']';
+  if (value && typeof value === 'object') {
+    return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + cloudStable(value[key])).join(',') + '}';
+  }
+  return JSON.stringify(value);
+}
+
+function cloudApplyState(state) {
+  cloudApplying = true;
+  products = state.products || [];
+  lots = state.lots || [];
+  suppliers = state.suppliers || [];
+  locations = state.locations || [];
+  people = state.people || [];
+  counts = state.counts || [];
+  movements = state.movements || [];
+  settings = state.settings || {};
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch (error) {
+    console.error('No se pudo guardar la copia local del WMS.', error);
+  }
+  renderAll();
+  renderMoveForm();
+  renderCountForm();
+  cloudApplying = false;
+}
+
+function cloudPreserveLocalData() {
+  const localState = localStorage.getItem(KEY);
+  if (localState && !localStorage.getItem(cloudLocalBackupKey)) {
+    localStorage.setItem(cloudLocalBackupKey, localState);
+  }
+}
+
+function cloudSetStatus(text, isError = false) {
+  const status = document.getElementById('cloud-sync-status');
+  if (status) {
+    status.textContent = text;
+    status.style.color = isError ? '#a8372a' : '';
+  }
+}
+
+function cloudBuildState() {
+  return {
+    products: cloudLatest.products || [],
+    lots: cloudLatest.lots || [],
+    suppliers: cloudLatest.suppliers || [],
+    locations: cloudLatest.locations || [],
+    people: cloudLatest.people || [],
+    counts: cloudLatest.counts || [],
+    movements: cloudLatest.movements || [],
+    settings: cloudLatest.settings || {}
+  };
+}
+
+function cloudDocRef(name, id) {
+  if (name === 'settings') return cloudRoot.collection('settings').doc('main');
+  return cloudRoot.collection(name).doc(String(id));
+}
+
+function cloudInstallListeners() {
+  return new Promise((resolve, reject) => {
+    const waiting = new Set(cloudListenerNames);
+    let settled = false;
+    const fail = error => {
+      if (!settled) {
+        settled = true;
+        cloudListeners.forEach(unsubscribe => unsubscribe());
+        cloudListeners = [];
+        reject(error);
+      } else {
+        console.error('Error de sincronización de Firestore.', error);
+        cloudSetStatus('Se perdió la conexión con la nube. Revisa tu conexión.', true);
+      }
+    };
+    const receive = (name, value) => {
+      cloudLatest[name] = value;
+      waiting.delete(name);
+      if (waiting.size === 0 && !settled) {
+        settled = true;
+        cloudReady = true;
+        cloudBaseline = cloudClone(cloudBuildState());
+        cloudLastQueuedState = cloudClone(cloudBaseline);
+        cloudApplyState(cloudBaseline);
+        resolve();
+      } else if (settled && cloudReady) {
+        cloudBaseline = cloudClone(cloudBuildState());
+        if (cloudPendingWrites === 0) {
+          cloudLastQueuedState = cloudClone(cloudBaseline);
+          cloudApplyState(cloudBaseline);
+        }
+      }
+    };
+
+    cloudListeners = cloudArrayNames.map(name => cloudRoot.collection(name).onSnapshot(snapshot => {
+      cloudLatest[name] = snapshot.docs.map(doc => doc.data());
+      if (!snapshot.metadata.hasPendingWrites) receive(name, cloudLatest[name]);
+    }, fail));
+
+    cloudListeners.push(cloudDocRef('settings').onSnapshot(snapshot => {
+      cloudLatest.settings = snapshot.exists ? snapshot.data() : {};
+      if (!snapshot.metadata.hasPendingWrites) receive('settings', cloudLatest.settings);
+    }, fail));
+  });
+}
+
+function cloudDiff(base, target) {
+  const changes = [];
+  cloudArrayNames.forEach(name => {
+    const before = new Map((base[name] || []).map(record => [String(record.id), record]));
+    const after = new Map((target[name] || []).map(record => [String(record.id), record]));
+    const ids = new Set([...before.keys(), ...after.keys()]);
+    ids.forEach(id => {
+      const oldRecord = before.get(id);
+      const newRecord = after.get(id);
+      if (cloudStable(oldRecord) !== cloudStable(newRecord)) {
+        changes.push({name, id, before: oldRecord, after: newRecord});
+      }
+    });
+  });
+  if (cloudStable(base.settings) !== cloudStable(target.settings)) {
+    changes.push({name: 'settings', id: 'main', before: base.settings, after: target.settings});
+  }
+  return changes;
+}
+
+async function cloudCommitChanges(base, target) {
+  const changes = cloudDiff(base, target);
+  if (!changes.length) return;
+  if (changes.length > 450) throw new Error('Este cambio contiene demasiados registros para guardarse en una sola operación.');
+
+  await firestoreDb.runTransaction(async transaction => {
+    const currentDocs = [];
+    for (const change of changes) {
+      currentDocs.push(await transaction.get(cloudDocRef(change.name, change.id)));
+    }
+    for (let index = 0; index < changes.length; index++) {
+      const change = changes[index], current = currentDocs[index];
+      if (current.exists !== (change.before !== undefined) ||
+          (current.exists && cloudStable(current.data()) !== cloudStable(change.before))) {
+        const conflict = new Error('Otro usuario cambió este registro. Se actualizará la pantalla con la versión más reciente; vuelve a intentar tu cambio.');
+        conflict.code = 'wms/conflict';
+        throw conflict;
+      }
+    }
+    changes.forEach(change => {
+      const ref = cloudDocRef(change.name, change.id);
+      if (change.after === undefined) transaction.delete(ref);
+      else transaction.set(ref, change.after);
+    });
+  });
+
+  cloudBaseline = cloudClone(cloudBaseline || base);
+  changes.forEach(change => {
+    if (change.name === 'settings') {
+      cloudBaseline.settings = cloudClone(change.after || {});
+      return;
+    }
+    const records = cloudBaseline[change.name] || [];
+    const index = records.findIndex(record => String(record.id) === change.id);
+    if (change.after === undefined) {
+      if (index >= 0) records.splice(index, 1);
+    } else if (index >= 0) {
+      records[index] = cloudClone(change.after);
+    } else {
+      records.push(cloudClone(change.after));
+    }
+    cloudBaseline[change.name] = records;
+  });
+}
+
+async function cloudRefreshFromServer() {
+  const snapshots = await Promise.all(cloudArrayNames.map(name => cloudRoot.collection(name).get()));
+  const settingsSnapshot = await cloudDocRef('settings').get();
+  cloudArrayNames.forEach((name, index) => {
+    cloudLatest[name] = snapshots[index].docs.map(doc => doc.data());
+  });
+  cloudLatest.settings = settingsSnapshot.exists ? settingsSnapshot.data() : {};
+  cloudBaseline = cloudClone(cloudBuildState());
+  cloudLastQueuedState = cloudClone(cloudBaseline);
+  cloudApplyState(cloudBaseline);
+}
+
+function saveState() {
+  const target = cloudCaptureState();
+  try {
+    localStorage.setItem(KEY, JSON.stringify(target));
+  } catch (error) {
+    notify('No se pudo guardar una copia local de seguridad.', true);
+  }
+  if (!cloudReady || cloudApplying) return;
+
+  const base = cloudClone(cloudLastQueuedState || cloudBaseline);
+  cloudLastQueuedState = cloudClone(target);
+  cloudPendingWrites++;
+  cloudSetStatus('Guardando cambios en la nube…');
+  cloudWriteQueue = cloudWriteQueue.then(() => cloudCommitChanges(base, target)).then(() => {
+    cloudSetStatus('Conectado · cambios sincronizados en tiempo real');
+  }).catch(async error => {
+    console.error('Error al sincronizar el WMS con Firestore.', error);
+    if (error.code === 'wms/conflict') {
+      try {
+        await cloudRefreshFromServer();
+      } catch (refreshError) {
+        console.error('No se pudo actualizar el estado tras un conflicto.', refreshError);
+      }
+      notify(error.message, true);
+    } else {
+      notify('El cambio quedó en este dispositivo, pero no se sincronizó. Revisa la conexión y las reglas de Firestore.', true);
+      cloudSetStatus('Sin sincronizar · revisa la conexión o las reglas de Firestore', true);
+    }
+  }).then(() => {
+    cloudPendingWrites--;
+    if (cloudPendingWrites === 0 && cloudReady) {
+      const latest = cloudClone(cloudBuildState());
+      cloudBaseline = latest;
+      cloudLastQueuedState = cloudClone(latest);
+      cloudApplyState(latest);
+      cloudSetStatus('Conectado · cambios sincronizados en tiempo real');
+    }
+  });
+}
+
+async function cloudStartSession(user) {
+  if (cloudInitialising) return;
+  cloudInitialising = true;
+  cloudSetStatus('Conectando con la base de datos…');
+  try {
+    cloudPreserveLocalData();
+    await cloudInstallListeners();
+    document.body.classList.add('cloud-authenticated');
+    document.getElementById('cloud-auth-gate').hidden = true;
+    $('#cloud-email').value = '';
+    $('#cloud-password').value = '';
+    const hasCloudRecords = cloudArrayNames.some(name => (cloudLatest[name] || []).length > 0);
+    cloudSetStatus(hasCloudRecords
+      ? 'Conectado · cambios sincronizados en tiempo real'
+      : 'Conectado · Firestore no tiene registros; no se importaron datos locales');
+  } catch (error) {
+    console.error('No se pudo iniciar la sincronización del WMS.', error);
+    document.getElementById('cloud-auth-error').textContent =
+      error.code === 'permission-denied' || error.code === 'firestore/permission-denied'
+        ? 'El acceso a Firestore aún está bloqueado. Hay que configurar las reglas seguras del proyecto.'
+        : 'No se pudo conectar con Firestore. Comprueba internet y vuelve a intentar.';
+    document.getElementById('cloud-retry').hidden = false;
+  } finally {
+    cloudInitialising = false;
+  }
+}
+
+cloudAuth.onAuthStateChanged(user => {
+  if (user) {
+    cloudStartSession(user);
+    return;
+  }
+  cloudReady = false;
+  cloudListeners.forEach(unsubscribe => unsubscribe());
+  cloudListeners = [];
+  document.body.classList.remove('cloud-authenticated');
+  document.getElementById('cloud-auth-gate').hidden = false;
+  cloudSetStatus('Sesión cerrada');
+});
+
+$('#cloud-signin-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const errorBox = $('#cloud-auth-error');
+  const button = event.currentTarget.querySelector('button[type="submit"]');
+  errorBox.textContent = '';
+  button.disabled = true;
+  button.textContent = 'Ingresando…';
+  try {
+    await cloudAuth.signInWithEmailAndPassword($('#cloud-email').value.trim(), $('#cloud-password').value);
+  } catch (error) {
+    console.error('No se pudo iniciar sesión.', error);
+    errorBox.textContent = error.code === 'auth/invalid-credential'
+      ? 'Correo o contraseña incorrectos.'
+      : 'No se pudo iniciar sesión. Revisa el correo, la contraseña y tu conexión.';
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Iniciar sesión';
+  }
+});
+
+$('#cloud-signout').addEventListener('click', () => cloudAuth.signOut().catch(error => {
+  console.error('No se pudo cerrar sesión.', error);
+  notify('No se pudo cerrar la sesión. Inténtalo otra vez.', true);
+}));
+
+$('#cloud-retry').addEventListener('click', () => {
+  $('#cloud-auth-error').textContent = '';
+  $('#cloud-retry').hidden = true;
+  const user = cloudAuth.currentUser;
+  if (user) cloudStartSession(user);
+});
+
+function getFilteredProductsForExport() {
+  const search = ($('#search')?.value || '').toLowerCase();
+  const abc = $('#filter-abc')?.value || '';
+  const status = $('#filter-status')?.value || '';
+  const wh = $('#filter-warehouse')?.value || '';
+  const rk = $('#filter-rack')?.value || '';
+  const sup = $('#filter-supplier')?.value || '';
+  const exp = $('#filter-expiry')?.value || '';
+
+  return products.filter(p =>
+    (p.sku + ' ' + p.name + ' ' + p.location + ' ' + p.supplier).toLowerCase().includes(search) &&
+    (!abc || p.abc === abc) &&
+    (!status || statusOf(p) === status) &&
+    (!wh || p.warehouse === wh) &&
+    (!rk || p.rack === rk) &&
+    (!sup || p.supplier === sup) &&
+    (!exp || (
+      exp === 'unknown' ? !p.expiry :
+      exp === 'overdue' ? (p.expiry && days(p.expiry) < 0) :
+      (p.expiry && days(p.expiry) >= 0 && days(p.expiry) <= 3)
+    ))
+  );
+}
+
+function exportFilteredProductsToExcel() {
+  const filtered = getFilteredProductsForExport();
+  if (!filtered.length) {
+    return notify('No hay productos filtrados para exportar a Excel.', true);
+  }
+  const headers = [
+    'SKU', 'Producto', 'Categoria', 'Unidad', 'ABC', 'Stock Actual',
+    'ROP', 'Stock Maximo', 'Precio Unitario', 'Valor Stock',
+    'Vencimiento', 'Ubicacion', 'Proveedor', 'Estado'
+  ];
+  const escapeCsv = val => `"${String(val ?? '').replace(/"/g, '""')}"`;
+  const lines = [
+    headers.map(escapeCsv).join(';'),
+    ...filtered.map(p => {
+      const maxStockVal = p.maxStock ?? Math.max(Number(p.rop || 0) * 2, Number(p.stock || 0));
+      return [
+        p.sku, p.name, p.category, p.unit, p.abc, p.stock,
+        p.rop, maxStockVal, p.price, Number(p.stock || 0) * Number(p.price || 0),
+        p.expiry || '', p.location, p.supplier, statusOf(p)
+      ].map(escapeCsv).join(';');
+    })
+  ];
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `wms-espiga-filtrado-${today()}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  notify(`Exportados ${filtered.length} productos filtrados a Excel.`);
+}
 </script>
 </body>
 </html>
