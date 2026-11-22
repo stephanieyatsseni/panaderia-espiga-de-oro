@@ -144,6 +144,7 @@ body:not(.cloud-authenticated) .app,body:not(.cloud-authenticated) #modal,body:n
     </div>
     <div class="actions flex flex-wrap gap-2">
       <button type="button" class="btn alt" onclick="navigate('ubicaciones')">Mapa de Bodega, Racks y Niveles</button>
+      <button type="button" class="btn alt" onclick="openScannerModal()">Escáner Barras / RFID</button>
       <button type="button" class="btn alt" onclick="navigate('ayuda')">Ayuda</button>
       <button type="button" class="btn" onclick="navigate('operaciones')">+ Registrar movimiento</button>
       <button type="button" class="btn alt" id="cloud-signout">Cerrar sesión</button>
@@ -184,6 +185,7 @@ body:not(.cloud-authenticated) .app,body:not(.cloud-authenticated) #modal,body:n
             <button type="button" class="btn alt" onclick="confirmAllPendingProducts()">✓ Confirmar todos los pendientes</button>
             <button type="button" class="btn alt" onclick="resetDemoData()">Restaurar datos base</button>
             <button type="button" class="btn" onclick="productDialog()">+ Nuevo producto</button>
+            <button type="button" class="btn alt" onclick="openScannerModal()">📷 Escáner Barras / RFID</button>
           </div>
         </div>
 
@@ -309,7 +311,7 @@ body:not(.cloud-authenticated) .app,body:not(.cloud-authenticated) #modal,body:n
     <section id="reportes" class="view" aria-label="Reportes">
       <div class="flex justify-between flex-wrap gap-3 mb-3">
         <h2 class="font-bold text-xl">Reportes e Historial Valorizado</h2>
-        <button class="btn no-print" type="button" onclick="window.print()">Imprimir reporte</button>
+        <div class="flex gap-2 flex-wrap no-print"><button class="btn alt" type="button" onclick="exportFilteredProductsToExcel()">Exportar filtrado a Excel</button><button class="btn" type="button" onclick="window.print()">Imprimir reporte</button></div>
       </div>
       <div class="panel mb-4">
         <h3 class="font-bold mb-2">Resumen de existencias, ubicaciones y valorización en CLP</h3>
@@ -439,7 +441,7 @@ const modules = [['tablero','Tablero'],['productos','Productos e inventario'],['
 let products = [], lots = [], suppliers = [], locations = [], people = [], counts = [], movements = [], settings = {};
 
 function openModal(t, h) { $('#modal-title').textContent = t; $('#modal-body').innerHTML = h; $('#modal').classList.add('open'); }
-function closeModal() { $('#modal').classList.remove('open'); $('#modal-body').innerHTML = ''; }
+function closeModal() { if (typeof stopBarcodeCamera === 'function') stopBarcodeCamera(); $('#modal').classList.remove('open'); $('#modal-body').innerHTML = ''; }
 let _nt;
 function notify(m, err) {
   const e = $('#message'); e.textContent = m; e.classList.toggle('err', !!err);
@@ -488,7 +490,7 @@ function seed() {
     [CR,'Rack Frío 1','Nivel 2 (Medio)','Lácteos y cecinas','Queso mantecoso y jamón Vinter/San Jorge. FEFO estricto.'],
     [CR,'Rack Frío 1','Nivel 3 (Superior)','Huevos','Bandejas selladas de 30 unidades.'],
     [VR,'Exhibidor 1','Nivel 1 (Frente)','Pastelería terminada','Tortas y pasteles (vida útil 5-6 días, rebaja al 4° día).']
-  ].map(([warehouse, rack, level, zone, rule]) => ({id: uid(), warehouse, rack, level, zone, rule}));
+  ].map(([warehouse, rack, level, zone, rule]) => ({id: uid(), warehouse, rack, level, zone, rule, maxCapacity: 150}));
 
   // Catálogo detallado de la tarea y visitas de terreno
   const P = [
@@ -516,7 +518,7 @@ function seed() {
     const p = {
       id: uid(), sku: r[0], name: r[1], category: r[2], unit: r[3], abc: r[4], price: r[5], stock: r[6], expiry: exp,
       warehouse: r[8], rack: r[9], level: r[10], location: formatLoc(r[8], r[9], r[10]),
-      daily: r[11], lead: r[12], safety: r[13], rop: r[14], policy: r[15], supplier: r[16],
+      daily: r[11], lead: r[12], safety: r[13], rop: r[14], maxStock: Math.max(Number(r[14] || 0) * 2, Number(r[6] || 0)), policy: r[15], supplier: r[16],
       lot: pend ? 'Inicial por verificar' : 'LOT-' + r[0], status: isDeactivated ? 'Disponible' : r[17],
       shelfLife: 0, discountDay: 0, discount: 0, notes: r[18] || '', active: !isDeactivated, created: addDays(-30),
       manualReorderQty: null, manualReorderCost: null
@@ -556,6 +558,12 @@ function loadState() {
       products.forEach(p => {
         if (p.manualReorderQty === undefined) p.manualReorderQty = null;
         if (p.manualReorderCost === undefined) p.manualReorderCost = null;
+        if (p.maxStock === undefined || p.maxStock === null) {
+          p.maxStock = Math.max(Number(p.rop || 0) * 2, Number(p.stock || 0));
+        }
+      });
+      locations.forEach(l => {
+        if (l.maxCapacity === undefined || l.maxCapacity === null) l.maxCapacity = 150;
       });
       return;
     }
@@ -852,7 +860,7 @@ function ensureLocationCatalogExists(wh, rack, level) {
   if (!exists) {
     locations.push({
       id: uid(), warehouse: wh, rack: rack, level: level,
-      zone: 'General', rule: 'Coordenada registrada desde inventario.'
+      zone: 'General', rule: 'Coordenada registrada desde inventario.', maxCapacity: 150
     });
   }
 }
@@ -889,10 +897,13 @@ function productDialog(id = null, duplicate = false) {
     ${field('Lead time (días)','lead',v.lead??0,'number','min="0" step="0.001"')}
     ${field('Stock de seguridad','safety',v.safety??0,'number','min="0" step="0.001"')}
     ${field('ROP autorizado *','rop',v.rop??0,'number','required min="0" step="0.001"')}
+    ${field('Stock máximo *','maxStock',v.maxStock??Math.max(Number(v.rop??0)*2,Number(v.stock??0)),'number','required min="0" step="0.001"')}
     <div class="flex items-end"><button type="button" class="btn alt w-full" onclick="calculateRop()">Calcular ROP</button></div>
     ${sel('Rotación','policy',['FEFO','FIFO','General'],v.policy||'FIFO')}
     ${field('Proveedor','supplier',v.supplier||'')}
     ${field('Lote de referencia','lot',duplicate?'':v.lot)}
+    ${field('Código de barras (EAN / QR)','barcode',v.barcode||'')}
+    ${field('Tag RFID / EPC','rfidTag',v.rfidTag||'')}
     ${sel('Estado','status',['Disponible','Pendiente de confirmar','Bajo ROP','Próximo a vencer','En promoción','Agotado','Bloqueado','Desactivado'], p ? statusOf(p) : 'Disponible')}
     ${field('Vida útil (días)','shelfLife',v.shelfLife??0,'number','min="0"')}
     ${field('Día de rebaja','discountDay',v.discountDay??0,'number','min="0"')}
@@ -911,10 +922,11 @@ function productDialog(id = null, duplicate = false) {
     if (!sku || !name || !d.category.trim() || !d.unit.trim()) return notify('Completa SKU, nombre, categoría y unidad.', true);
     if (products.some(x => x.sku === sku && x.id !== (duplicate ? null : id))) return notify('Ese SKU ya está registrado.', true);
 
-    for (let k of ['stock', 'price', 'daily', 'lead', 'safety', 'rop', 'shelfLife', 'discountDay', 'discount']) {
+    for (let k of ['stock', 'price', 'daily', 'lead', 'safety', 'rop', 'maxStock', 'shelfLife', 'discountDay', 'discount']) {
       d[k] = Number(d[k]);
       if (!Number.isFinite(d[k]) || d[k] < 0) return notify('Revisa los valores numéricos: no pueden ser negativos.', true);
     }
+    if (d.stock > d.maxStock) return notify('El stock actual no puede superar el stock máximo definido.', true);
     if (d.discount > 100) return notify('La rebaja no puede superar 100%.', true);
 
     const oldSku = p ? p.sku : null;
@@ -1121,7 +1133,7 @@ function renderProducts() {
             </td>
             <td class="whitespace-nowrap">
               <strong>${p.stock} ${esc(p.unit)}</strong><br>
-              <span class="small muted">ROP: ${p.rop}</span>
+              <span class="small muted">ROP: ${p.rop} · Máx: ${p.maxStock ?? Math.max(Number(p.rop || 0) * 2, Number(p.stock || 0))}</span>
             </td>
             <td style="min-width:110px;">
               <input type="number" class="inline-edit font-bold text-right" min="0" step="1" value="${p.price}" title="Editar precio unitario" onchange="quickUpdatePrice('${p.id}', this.value)">
@@ -1600,7 +1612,7 @@ function renderLocationsView() {
             <div class="rack-level">
               <div class="flex justify-between items-center mb-2">
                 <span class="loc-tag">📍 ${esc(lvl.level)}</span>
-                <span class="small muted">${esc(lvl.zone || '')}</span>
+                <span class="small muted">${esc(lvl.zone || '')} · Máx: ${Number(lvl.maxCapacity ?? 150)}</span>
               </div>
               ${prodsHere.length ? prodsHere.map(p => `
                 <div class="p-2 mb-2 rounded-lg border border-emerald-100 bg-emerald-50/40 text-xs">
@@ -1648,7 +1660,7 @@ function renderLocationsView() {
                 <td><strong>${esc(l.rack)}</strong></td>
                 <td><span class="loc-tag">${esc(l.level)}</span></td>
                 <td><strong>${esc(l.zone)}</strong><br><span class="small muted">${esc(l.rule)}</span></td>
-                <td><strong>${countHere}</strong> productos</td>
+                <td><strong>${countHere}</strong> productos · Máx: <strong>${Number(l.maxCapacity ?? 150)}</strong> uds.</td>
                 <td class="whitespace-nowrap">${rowBtns(l.id, 'location')}</td>
               </tr>
             `;
@@ -1729,6 +1741,7 @@ function entityDialog(kind, id) {
         ${field('Rack / Estante *', 'rack', v.rack || 'Rack A', 'text', 'required placeholder="Ej: Rack A, Tarima 2"')}
         ${field('Nivel *', 'level', v.level || 'Nivel 1 (Inferior)', 'text', 'required placeholder="Ej: Nivel 1, Nivel 2, Nivel 3"')}
         ${field('Categoría / Uso', 'zone', v.zone || '', 'text', 'placeholder="Ej: Harinas, Lácteos"')}
+        ${field('Límite máx. capacidad (unidades) *', 'maxCapacity', v.maxCapacity ?? 150, 'number', 'required min="1" step="0.001"')}
         ${area('Regla de almacenamiento / layout', 'rule', v.rule || '')}
         <div class="span2 flex gap-2">
           <button class="btn" type="submit">Guardar ubicación</button>
@@ -1755,6 +1768,8 @@ function entityDialog(kind, id) {
       d.warehouse = d.warehouse.trim();
       d.rack = d.rack.trim();
       d.level = d.level.trim();
+      d.maxCapacity = Number(d.maxCapacity);
+      if (!Number.isFinite(d.maxCapacity) || d.maxCapacity <= 0) return notify('Ingresa un límite máximo de capacidad válido (> 0).', true);
       if (id) {
         Object.assign(v, d);
         products.forEach(p => {
@@ -2184,6 +2199,299 @@ document.addEventListener('click', e => {
 });
 aiSay('bot', 'Hola 👋 Soy el copiloto de bodega. Respondo con los datos actuales del WMS: existencias, ubicaciones, lotes FEFO, reposición, proveedores, movimientos y conteos. Puedes buscar por nombre o SKU, y usar las sugerencias para empezar.');
 aiRefresh();
+
+// ==================== INTERFAZ CÓDIGO DE BARRAS + RFID ====================
+let rfidPort = null;
+let rfidReader = null;
+let rfidReading = false;
+let barcodeStream = null;
+let barcodeRaf = null;
+
+function findProductByScanCode(rawCode) {
+  const clean = String(rawCode || '').trim().toLowerCase();
+  if (!clean) return null;
+
+  const byProduct = products.find(p =>
+    String(p.barcode || '').trim().toLowerCase() === clean ||
+    String(p.rfidTag || '').trim().toLowerCase() === clean ||
+    String(p.sku || '').trim().toLowerCase() === clean
+  );
+  if (byProduct) return byProduct;
+
+  const lotMatch = lots.find(l => String(l.code || '').trim().toLowerCase() === clean);
+  if (lotMatch) {
+    return products.find(p => p.id === lotMatch.productId || String(p.sku || '').toLowerCase() === String(lotMatch.sku || '').toLowerCase()) || null;
+  }
+  return null;
+}
+
+function handleScannedCode(rawCode) {
+  const code = String(rawCode || '').trim();
+  if (!code) return notify('Ingresa o escanea un código de barras, SKU o Tag RFID.', true);
+
+  const input = $('#scan-code-input');
+  if (input) input.value = code;
+
+  const prod = findProductByScanCode(code);
+  const resultBox = $('#scan-result-box');
+  if (!resultBox) return;
+
+  if (!prod) {
+    resultBox.innerHTML = `
+      <div class="notice small">
+        <strong>Código ingresado / leído:</strong> <code>${esc(code)}</code> — No está asociado a ningún producto ni lote.<br>
+        <div class="flex flex-wrap gap-2 mt-2">
+          <button type="button" class="btn-xs" id="scan-link-existing">Vincular a producto existente</button>
+          <button type="button" class="btn-xs" id="scan-create-new">+ Crear producto con este código</button>
+        </div>
+      </div>`;
+    $('#scan-link-existing')?.addEventListener('click', () => openLinkCodeModal(code));
+    $('#scan-create-new')?.addEventListener('click', () => {
+      closeScannerModal();
+      productDialog();
+      const bcInput = $('#f-barcode');
+      if (bcInput && !bcInput.value) bcInput.value = code;
+    });
+    return;
+  }
+
+  resultBox.innerHTML = `
+    <div class="panel" style="padding:14px;">
+      <div class="flex justify-between items-start gap-2">
+        <div>
+          <span class="pill">Encontrado</span>
+          <h3 class="font-bold text-base mt-1">${esc(prod.sku)} · ${esc(prod.name)}</h3>
+          <div class="small muted">Ubicación: <strong>${esc(prod.location)}</strong> · Stock actual: <strong>${prod.stock} ${esc(prod.unit)}</strong></div>
+          <div class="small muted">Código de barras: <strong>${esc(prod.barcode || '—')}</strong> · Tag RFID: <strong>${esc(prod.rfidTag || '—')}</strong></div>
+        </div>
+        ${badge(statusOf(prod))}
+      </div>
+      <div class="grid grid-cols-3 gap-2 mt-3">
+        <label class="small">Cantidad
+          <input id="scan-qty" type="number" min="0.001" step="0.001" value="1" class="inline-edit">
+        </label>
+        <label class="small">Operación rápida
+          <select id="scan-op" class="inline-edit">
+            <option value="Recepción">+ Recepción (entrada)</option>
+            <option value="Venta">- Venta (salida)</option>
+            <option value="Producción">- Producción (consumo)</option>
+            <option value="Merma / baja">- Merma / baja</option>
+          </select>
+        </label>
+        <label class="small">Responsable
+          <select id="scan-person" class="inline-edit">
+            ${options(people.map(x => x.name), people[0]?.name || '')}
+          </select>
+        </label>
+      </div>
+      <div class="flex flex-wrap gap-2 mt-3">
+        <button type="button" class="btn" id="scan-apply-move">Aplicar movimiento</button>
+        <button type="button" class="btn alt" id="scan-edit-prod">Editar producto</button>
+      </div>
+    </div>`;
+
+  $('#scan-apply-move')?.addEventListener('click', () => {
+    const qty = Number($('#scan-qty')?.value || 0);
+    const op = $('#scan-op')?.value || 'Venta';
+    const resp = $('#scan-person')?.value || 'Responsable en turno';
+    if (!Number.isFinite(qty) || qty <= 0) return notify('Ingresa una cantidad mayor que cero.', true);
+
+    if (op === 'Recepción') {
+      prod.stock = Math.round((prod.stock + qty) * 1000) / 1000;
+      adjustLots(prod, qty, 'Lectura escáner / manual');
+      logMove('Recepción', prod, qty, { responsible: resp, note: `Ingreso por código (${code})` });
+    } else {
+      if (qty > prod.stock + 1e-8) return notify(`Stock insuficiente: hay ${prod.stock} ${prod.unit}.`, true);
+      let remain = qty;
+      for (const l of orderedLots(prod)) {
+        const take = Math.min(l.qty, remain);
+        l.qty -= take;
+        remain -= take;
+        if (remain <= 1e-8) break;
+      }
+      prod.stock = Math.max(0, Math.round((prod.stock - qty) * 1000) / 1000);
+      if (prod.stock === 0) prod.status = 'Agotado';
+      logMove(op, prod, -qty, { responsible: resp, note: `Salida por código (${code})` });
+    }
+    saveState();
+    notify(`${op} registrada para ${prod.sku} (${qty} ${prod.unit}).`);
+    renderAll();
+    const box = $('#scan-result-box');
+    if (box) {
+      box.innerHTML = `<div class="notice small"><strong>Listo:</strong> ${esc(op)} registrada para <strong>${esc(prod.sku)}</strong>. Nuevo stock: <strong>${prod.stock} ${esc(prod.unit)}</strong>.</div>`;
+    }
+  });
+
+  $('#scan-edit-prod')?.addEventListener('click', () => {
+    closeScannerModal();
+    productDialog(prod.id);
+  });
+}
+
+function openLinkCodeModal(code) {
+  openModal('Vincular código a producto', `
+    <form id="link-code-form" class="fields">
+      <label class="span2">Código de barras / Tag RFID
+        <input type="text" value="${esc(code)}" readonly>
+      </label>
+      <label class="span2">Producto
+        <select id="link-prod-id" required>
+          ${products.map(p => `<option value="${p.id}">${esc(p.sku)} · ${esc(p.name)}</option>`).join('')}
+        </select>
+      </label>
+      <label class="span2">Guardar como
+        <select id="link-code-type">
+          <option value="barcode">Código de barras (EAN / QR)</option>
+          <option value="rfidTag">Tag RFID / EPC</option>
+        </select>
+      </label>
+      <div class="span2 flex gap-2">
+        <button class="btn" type="submit">Guardar vínculo</button>
+        <button class="btn alt" type="button" onclick="closeModal()">Cancelar</button>
+      </div>
+    </form>
+  `);
+  $('#link-code-form').onsubmit = e => {
+    e.preventDefault();
+    const p = products.find(x => x.id === $('#link-prod-id').value);
+    const fieldTarget = $('#link-code-type').value;
+    if (!p) return;
+    p[fieldTarget] = code;
+    saveState();
+    closeModal();
+    notify(`Código ${code} vinculado a ${p.sku}.`);
+    renderAll();
+  };
+}
+
+async function toggleBarcodeCamera() {
+  const video = $('#scan-video');
+  if (!video) return;
+  if (barcodeStream) {
+    stopBarcodeCamera();
+    return;
+  }
+  if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) {
+    notify('Este navegador no soporta BarcodeDetector nativo; usa ingreso manual o lector USB/Bluetooth.', true);
+    return;
+  }
+  try {
+    const detector = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'code_128', 'code_39', 'qr_code'] });
+    barcodeStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    video.srcObject = barcodeStream;
+    video.hidden = false;
+    await video.play();
+
+    const loop = async () => {
+      if (!barcodeStream) return;
+      try {
+        const codes = await detector.detect(video);
+        if (codes.length && codes[0].rawValue) {
+          handleScannedCode(codes[0].rawValue);
+        }
+      } catch (_) {}
+      barcodeRaf = requestAnimationFrame(loop);
+    };
+    barcodeRaf = requestAnimationFrame(loop);
+  } catch (err) {
+    notify('No se pudo acceder a la cámara.', true);
+  }
+}
+
+function stopBarcodeCamera() {
+  if (barcodeRaf) cancelAnimationFrame(barcodeRaf);
+  barcodeRaf = null;
+  if (barcodeStream) {
+    barcodeStream.getTracks().forEach(t => t.stop());
+    barcodeStream = null;
+  }
+  const video = $('#scan-video');
+  if (video) {
+    video.pause();
+    video.srcObject = null;
+    video.hidden = true;
+  }
+}
+
+async function toggleSerialRfid() {
+  if (rfidReading) {
+    rfidReading = false;
+    try { await rfidReader?.cancel(); } catch (_) {}
+    try { await rfidPort?.close(); } catch (_) {}
+    rfidReader = null;
+    rfidPort = null;
+    notify('Lector RFID Serial desconectado.');
+    return;
+  }
+  if (!('serial' in navigator)) {
+    notify('Web Serial no está disponible aquí. Escribe o pega el Tag RFID manualmente en el campo de código.', true);
+    return;
+  }
+  try {
+    rfidPort = await navigator.serial.requestPort();
+    await rfidPort.open({ baudRate: 9600 });
+    rfidReading = true;
+    notify('Lector RFID Serial conectado.');
+
+    const decoder = new TextDecoder();
+    let buffer = '';
+    while (rfidPort.readable && rfidReading) {
+      rfidReader = rfidPort.readable.getReader();
+      try {
+        while (true) {
+          const { value, done } = await rfidReader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split(/\r?\n/);
+          buffer = lines.pop() || '';
+          for (const line of lines) {
+            if (line.trim()) handleScannedCode(line.trim());
+          }
+        }
+      } finally {
+        rfidReader.releaseLock();
+      }
+    }
+  } catch (err) {
+    notify('No se pudo conectar el lector RFID Serial.', true);
+  }
+}
+
+function openScannerModal() {
+  openModal('Escáner · Código de Barras y RFID', `
+    <div class="space-y-3">
+      <p class="small muted">Escribe o pega el código de barras, Tag RFID o SKU manualmente (y presiona Enter o Buscar), o usa cámara / RFID Serial si el dispositivo lo soporta.</p>
+      <div class="flex gap-2">
+        <input id="scan-code-input" type="text" placeholder="Ingreso manual: escribe o pega SKU, código de barras o Tag RFID..." autocomplete="off">
+        <button type="button" class="btn" id="scan-search-btn">Buscar / Aplicar</button>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="btn alt" id="scan-cam-btn">📷 Cámara (Barras/QR)</button>
+        <button type="button" class="btn alt" id="scan-rfid-btn">📡 Conectar RFID Serial</button>
+      </div>
+      <video id="scan-video" hidden style="width:100%; max-height:220px; border-radius:12px; background:#000;"></video>
+      <div id="scan-result-box"></div>
+    </div>
+  `);
+
+  const input = $('#scan-code-input');
+  input.focus();
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleScannedCode(input.value);
+    }
+  });
+  $('#scan-search-btn').onclick = () => handleScannedCode(input.value);
+  $('#scan-cam-btn').onclick = toggleBarcodeCamera;
+  $('#scan-rfid-btn').onclick = toggleSerialRfid;
+}
+
+function closeScannerModal() {
+  stopBarcodeCamera();
+  closeModal();
+}
+
 </script>
 <script>
 const cloudAuth = firebase.auth();
@@ -2514,6 +2822,64 @@ $('#cloud-retry').addEventListener('click', () => {
   const user = cloudAuth.currentUser;
   if (user) cloudStartSession(user);
 });
+
+function getFilteredProductsForExport() {
+  const search = ($('#search')?.value || '').toLowerCase();
+  const abc = $('#filter-abc')?.value || '';
+  const status = $('#filter-status')?.value || '';
+  const wh = $('#filter-warehouse')?.value || '';
+  const rk = $('#filter-rack')?.value || '';
+  const sup = $('#filter-supplier')?.value || '';
+  const exp = $('#filter-expiry')?.value || '';
+
+  return products.filter(p =>
+    (p.sku + ' ' + p.name + ' ' + p.location + ' ' + p.supplier).toLowerCase().includes(search) &&
+    (!abc || p.abc === abc) &&
+    (!status || statusOf(p) === status) &&
+    (!wh || p.warehouse === wh) &&
+    (!rk || p.rack === rk) &&
+    (!sup || p.supplier === sup) &&
+    (!exp || (
+      exp === 'unknown' ? !p.expiry :
+      exp === 'overdue' ? (p.expiry && days(p.expiry) < 0) :
+      (p.expiry && days(p.expiry) >= 0 && days(p.expiry) <= 3)
+    ))
+  );
+}
+
+function exportFilteredProductsToExcel() {
+  const filtered = getFilteredProductsForExport();
+  if (!filtered.length) {
+    return notify('No hay productos filtrados para exportar a Excel.', true);
+  }
+  const headers = [
+    'SKU', 'Producto', 'Categoria', 'Unidad', 'ABC', 'Stock Actual',
+    'ROP', 'Stock Maximo', 'Precio Unitario', 'Valor Stock',
+    'Vencimiento', 'Ubicacion', 'Proveedor', 'Estado'
+  ];
+  const escapeCsv = val => `"${String(val ?? '').replace(/"/g, '""')}"`;
+  const lines = [
+    headers.map(escapeCsv).join(';'),
+    ...filtered.map(p => {
+      const maxStockVal = p.maxStock ?? Math.max(Number(p.rop || 0) * 2, Number(p.stock || 0));
+      return [
+        p.sku, p.name, p.category, p.unit, p.abc, p.stock,
+        p.rop, maxStockVal, p.price, Number(p.stock || 0) * Number(p.price || 0),
+        p.expiry || '', p.location, p.supplier, statusOf(p)
+      ].map(escapeCsv).join(';');
+    })
+  ];
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `wms-espiga-filtrado-${today()}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  notify(`Exportados ${filtered.length} productos filtrados a Excel.`);
+}
 </script>
 </body>
 </html>
