@@ -421,7 +421,7 @@ body:not(.cloud-authenticated) .app,body:not(.cloud-authenticated) #modal,body:n
 
 <script>
 // ==================== BASE: ESTADO Y UTILIDADES ====================
-const KEY = 'wms-espiga-v4';
+const KEY = 'wms-espiga-v5';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -478,36 +478,68 @@ function seed() {
     ['Daniela Pino','Maestra panadera']
   ].map(([name, role]) => ({id: uid(), name, role}));
 
-  const BS = 'Bodega Seca', CR = 'Cámara Refrigerada', VR = 'Vitrina Refrigerada';
+  const BS = 'Bodega Seca (BOD)', PAS = 'Pastelería y Producción (PAS)', COM = 'Comercial / Salón Ventas (COM)';
   locations = [
-    [BS,'Rack A','Nivel 1 (Inferior)','Harinas','Sacos pesados sobre tarima/pallet, nunca directo en el piso (mínimo 10 cm ventilación).'],
-    [BS,'Rack A','Nivel 2 (Medio)','Azúcar y secos','Lejos de la humedad.'],
-    [BS,'Rack A','Nivel 3 (Superior)','Envases y cajas','Cajas para torta N° 3 y material liviano.'],
-    [BS,'Rack B','Nivel 1 (Inferior)','Grasas','Manteca y margarinas para marraquetas y hallullas.'],
-    [BS,'Rack B','Nivel 2 (Medio)','Sal y condimentos','Envases cerrados.'],
-    [BS,'Rack B','Nivel 3 (Superior)','Pastelería y rellenos','Premezclas y mermeladas. Rotar por fecha.'],
-    [CR,'Rack Frío 1','Nivel 1 (Base)','Levaduras','Entre 2 °C y 6 °C.'],
-    [CR,'Rack Frío 1','Nivel 2 (Medio)','Lácteos y cecinas','Queso mantecoso y jamón Vinter/San Jorge. FEFO estricto.'],
-    [CR,'Rack Frío 1','Nivel 3 (Superior)','Huevos','Bandejas selladas de 30 unidades.'],
-    [VR,'Exhibidor 1','Nivel 1 (Frente)','Pastelería terminada','Tortas y pasteles (vida útil 5-6 días, rebaja al 4° día).']
+    // ZONA BODEGA SECA (BOD)
+    [BS,'BOD-PAL-HAR','N1-B1 (Saco Blanco)','Harina Bloque 1','Sacos de harina tipo 1 (blanco, 25 kg) sobre pallet, mínimo 10 cm del suelo y muros.'],
+    [BS,'BOD-PAL-HAR','N1-B2 (Saco Rojo)','Harina Bloque 2','Sacos de harina tipo 2 (con rojo, 25 kg) sobre pallet, mínimo 10 cm del suelo y muros.'],
+    [BS,'BOD-RK01','N1 (Inferior)','Cajas Pesadas y Conservas','Cajas de piñas en trocitos (Dos Caballos 3.050 g) y cajas pesadas sobre base.'],
+    [BS,'BOD-RK01','N2 (Medio)','Premezclas y Sacos Bakels','Sacos de insumos Bakels y premezclas de panadería/pastelería.'],
+    [BS,'BOD-RK01','N3 (Superior)','Insumos Secos Livianos','Cajas livianas de reposición de bodega seca y aditivos.'],
+    [BS,'BOD-RK02','N1 (Inferior)','Bidones y Tarros Grandes','Bidones de jugos y tarros grandes de duraznos en conserva.'],
+    [BS,'BOD-RK02','N2 (Medio)','Mermeladas y Rellenos','Tarros de mermelada y baldes medianos de relleno.'],
+    [BS,'BOD-RK02','N3 (Superior)','Azúcar y Livianos','Mangas de azúcar y bolsas livianas de insumos.'],
+    // ZONA PASTELERÍA Y PRODUCCIÓN (PAS)
+    [PAS,'PAS-RK01','N1 (Inferior)','Bases y Envases Grandes','Envases grandes y bases de insumos detrás de mesa de decoración.'],
+    [PAS,'PAS-RK01','N2 (Medio)','Cremas y Rellenos','Crema pastelera, cremas para batir y rellenos de uso frecuente.'],
+    [PAS,'PAS-RK01','N3 (Superior)','Insumos de Decoración','Cajas y bolsas livianas de preparación de cupcakes y pasteles.'],
+    [PAS,'PAS-RK02','N1 (Inferior)','Insumos Preparación Tortas','Insumos base y cajas de preparación (rack entre bodega y oficina).'],
+    [PAS,'PAS-RK02','N2 (Medio)','Chocolates y Coberturas','Monedas de chocolate, coberturas y grageas.'],
+    [PAS,'PAS-RK02','N3 (Superior)','Terminaciones Finales','Chubis, coco rallado y toppings de acabado final de tortas.'],
+    [PAS,'PAS-MESA-REF','MESA-HUE (Mesa Huevos)','Mesa Principal Pasteles','Cajas y bandejas de huevos frente a la oficina.'],
+    [PAS,'PAS-MESA-REF','REF-PAS-N1 (Inferior)','Refri Pastelería · Huevos/Bases','Huevos refrigerados, levaduras y bases de torta para reposición.'],
+    [PAS,'PAS-MESA-REF','REF-PAS-N2 (Medio)','Refri Pastelería · Tortas','Tortas terminadas en espera de reposición a vitrina.'],
+    [PAS,'PAS-MESA-REF','REF-PAS-N3 (Superior)','Refri Pastelería · Delicados','Tortas terminadas y pasteles delicados en frío.'],
+    // ZONA COMERCIAL / SALÓN DE VENTAS (COM)
+    [COM,'COM-RK-QUE','N1 (Inferior)','Muralla Horneados · Pan Pascua','Pan de pascua en bolsa y productos horneados grandes.'],
+    [COM,'COM-RK-QUE','N2 (Medio)','Muralla Horneados · Queques','Queques en bolsa y productos horneados empacados por día.'],
+    [COM,'COM-RK-QUE','N3 (Superior)','Muralla Horneados · Secos','Queques y horneados secos en bolsa de exhibición superior.'],
+    [COM,'COM-VIT-TOR','N1 (Inferior)','Vitrina Tortas · Grandes','Tortas grandes enteras (FEFO al frente, rebaja 50% al 4° día).'],
+    [COM,'COM-VIT-TOR','N2 (Medio)','Vitrina Tortas · Pasteles','Pasteles pequeños y mitades / mendocinos.'],
+    [COM,'COM-VIT-TOR','N3 (Superior)','Vitrina Tortas · Donas','Donas y bollería dulce de exhibición.'],
+    [COM,'COM-VIT-CEC','N1 (Inferior)','Vitrina Cecinas · Fiambres','Cecinas enteras/laminadas, vienesas y pichanga.'],
+    [COM,'COM-VIT-CEC','N2 (Medio)','Vitrina Cecinas · Quesos','Quesos laminados/trozos y patés.'],
+    [COM,'COM-VIT-CEC','N3 (Superior)','Vitrina Cecinas · Lácteos','Lácteos, mantequilla y margarina.'],
+    [COM,'COM-RK-JUG','N1-I (Izq. Nivel 1)','Té y Café','3 tipos de té y café Nescafé del mismo tamaño.'],
+    [COM,'COM-RK-JUG','N2-I (Izq. Nivel 2)','Salsas y Queso Rallado','4 cajas medianas (ají, mostaza, mayo, ketchup) y queso rallado.'],
+    [COM,'COM-RK-JUG','N3-I (Izq. Nivel 3)','Leches en Caja','Leche Soprole, leche Colún, leche de chocolate (Requete Patitas).'],
+    [COM,'COM-RK-JUG','N4-I (Izq. Nivel 4)','Papel Nova','Rollos de toalla de papel Nova.'],
+    [COM,'COM-RK-JUG','N1-D (Der. Nivel 1)','Jugos en Polvo Zuko','7 cajas de distintos sabores de jugos Zuko.'],
+    [COM,'COM-RK-JUG','N2-D (Der. Nivel 2)','Jugos Vivo Chicos y Manjar','Cajas chicas de jugos Vivo y manjares Colún redondos plásticos.'],
+    [COM,'COM-RK-JUG','N3-D (Der. Nivel 3)','Jugos Vivo Grandes y Lechitas','Jugos Vivo grandes y leches individuales Soprole (blanca, frutilla, choc.).'],
+    [COM,'COM-RK-JUG','N4-D (Der. Nivel 4)','Huevos, Vasos y Servilletas','Cajas de huevos de venta, vasos plásticos y servilletas.'],
+    [COM,'COM-REP-GAL','REP-INF (Repisa Inferior)','Galletas Frac y Coco','Galletas Frac de chocolate y galletas de coco (sobre cortadora cecinas).'],
+    [COM,'COM-REP-GAL','REP-SUP (Repisa Superior)','Galletas de Avena','Galletas redondas grandes tipo avena.'],
+    [COM,'COM-REF-PAN','N1-N3 (Refri Zona Pan)','Tortas Grandes Refrigeradas','Tortas grandes refrigeradas junto al sector de venta de pan.'],
+    [COM,'COM-REF-CAJ','N1-N3 (Refri Zona Caja)','Bebidas y Jugos Fríos','Jugos y bebidas individuales/familiares refrigeradas junto a caja.']
   ].map(([warehouse, rack, level, zone, rule]) => ({id: uid(), warehouse, rack, level, zone, rule, maxCapacity: 150}));
 
   // Catálogo detallado de la tarea y visitas de terreno
   const P = [
-    ['HAR-001','Harina tradicional 25 kg','Insumos secos','saco','A',21500,60,120,BS,'Rack A','Nivel 1 (Inferior)',6,2,10,22,'FEFO','Molinos del Pacífico','Disponible','60 sacos por camión, 2 camiones semanales.'],
-    ['HAR-002','Harina integral 25 kg','Insumos secos','saco','B',23900,15,95,BS,'Rack A','Nivel 1 (Inferior)',2,2,4,8,'FEFO','Molinos del Pacífico','Disponible','Para pan integral y multisemillas.'],
-    ['CEC-001','Queso mantecoso laminado','Lácteos y cecinas','kg','A',7800,12,6,CR,'Rack Frío 1','Nivel 2 (Medio)',2.5,2,3,9,'FEFO','Lácteos del Maule (Vinter/San Jorge)','Disponible','Control FEFO estricto, pedidos martes y viernes.'],
-    ['CEC-002','Jamón cocido Vinter laminado','Lácteos y cecinas','kg','B',6900,8,3,CR,'Rack Frío 1','Nivel 2 (Medio)',1.5,1,2,4,'FEFO','Lácteos del Maule (Vinter/San Jorge)','Disponible','Mantener refrigerado entre 2 °C y 6 °C.'],
-    ['LAC-001','Leche entera Colún 1 L','Lácteos y cecinas','litro','B',1150,24,18,CR,'Rack Frío 1','Nivel 2 (Medio)',4,2,6,14,'FEFO','Colún Distribución','Disponible','Insumo para cremas pasteleras y masas dulces.'],
-    ['LEV-001','Levadura fresca 500 g','Insumos refrigerados','unidad','A',2300,10,2,CR,'Rack Frío 1','Nivel 1 (Base)',3,1,2,5,'FEFO','Distribuidora Levaduras Sur','Disponible','Crítico para fermentación diaria de panadería.'],
-    ['PAS-001','Premezcla de pastelería 10 kg','Pastelería','saco','B',16500,5,60,BS,'Rack B','Nivel 3 (Superior)',0.8,3,2,5,'FEFO','Insumos Pastelería del Sur','Disponible','Base para bizcochos de pastelería.'],
-    ['ENV-001','Cajas para torta N° 3','Envases y empaques','paquete','C',4800,15,null,BS,'Rack A','Nivel 3 (Superior)',1.5,4,4,10,'FIFO','Envases y Empaques Chile','Disponible','Paquete de 25 unidades cartón blanco.'],
-    ['AZU-001','Azúcar granulada','Insumos secos','kg','B',1250,60,300,BS,'Rack A','Nivel 2 (Medio)',6,3,10,25,'FIFO','Abarrotes Maestranza','Disponible','Almacenar sobre tarima lejos de humedad.'],
-    ['MAN-001','Manteca vegetal','Grasas','kg','A',2900,14,90,BS,'Rack B','Nivel 1 (Inferior)',4,3,8,20,'FEFO','Abarrotes Maestranza','Disponible','Para marraquetas, hallullas y hojaldre.'],
-    ['HUE-001','Huevos bandeja 30 u','Insumos refrigerados','bandeja','B',5200,9,12,CR,'Rack Frío 1','Nivel 3 (Superior)',1.5,1,2,5,'FEFO','Avícola Los Maitenes','Disponible','Revisar integridad al recibir bandejas.'],
-    ['SAL-001','Sal fina 1 kg','Insumos secos','unidad','C',450,20,700,BS,'Rack B','Nivel 2 (Medio)',0.5,3,2,8,'FIFO','Abarrotes Maestranza','Disponible','Consumo estable diario.'],
-    ['MER-001','Mermelada de damasco 5 kg','Pastelería','balde','C',9800,3,null,BS,'Rack B','Nivel 3 (Superior)',0.3,3,1,2,'FIFO','Insumos Pastelería del Sur','Disponible','Para rellenos de pasteles y tortas.'],
-    ['TOR-CAT','Torta Catalina (Ítem obsoleto depurado)','Pastelería terminada','unidad','C',12900,0,-2,VR,'Exhibidor 1','Nivel 1 (Frente)',0,0,0,0,'FEFO','Producción Propia','Desactivado','Producto obsoleto recomendado para eliminación en depuración de inventario (A+S).']
+    ['HAR-001','Harina tradicional 25 kg','Insumos secos','saco','A',21500,60,120,BS,'BOD-PAL-HAR','N1-B1 (Saco Blanco)',6,2,10,22,'FEFO','Molinos del Pacífico','Disponible','60 sacos por camión, 2 camiones semanales.'],
+    ['HAR-002','Harina integral 25 kg','Insumos secos','saco','B',23900,15,95,BS,'BOD-PAL-HAR','N1-B2 (Saco Rojo)',2,2,4,8,'FEFO','Molinos del Pacífico','Disponible','Para pan integral y multisemillas.'],
+    ['CEC-001','Queso mantecoso laminado','Lácteos y cecinas','kg','A',7800,12,6,COM,'COM-VIT-CEC','N2 (Medio)',2.5,2,3,9,'FEFO','Lácteos del Maule (Vinter/San Jorge)','Disponible','Control FEFO estricto, pedidos martes y viernes.'],
+    ['CEC-002','Jamón cocido Vinter laminado','Lácteos y cecinas','kg','B',6900,8,3,COM,'COM-VIT-CEC','N1 (Inferior)',1.5,1,2,4,'FEFO','Lácteos del Maule (Vinter/San Jorge)','Disponible','Mantener refrigerado entre 2 °C y 6 °C.'],
+    ['LAC-001','Leche entera Colún 1 L','Lácteos y cecinas','litro','B',1150,24,18,COM,'COM-RK-JUG','N3-I (Izq. Nivel 3)',4,2,6,14,'FEFO','Colún Distribución','Disponible','Insumo para cremas pasteleras y masas dulces.'],
+    ['LEV-001','Levadura fresca 500 g','Insumos refrigerados','unidad','A',2300,10,2,PAS,'PAS-MESA-REF','REF-PAS-N1 (Inferior)',3,1,2,5,'FEFO','Distribuidora Levaduras Sur','Disponible','Crítico para fermentación diaria de panadería.'],
+    ['PAS-001','Premezcla de pastelería 10 kg','Pastelería','saco','B',16500,5,60,BS,'BOD-RK01','N2 (Medio)',0.8,3,2,5,'FEFO','Insumos Pastelería del Sur','Disponible','Base para bizcochos de pastelería.'],
+    ['ENV-001','Cajas para torta N° 3','Envases y empaques','paquete','C',4800,15,null,BS,'BOD-RK01','N3 (Superior)',1.5,4,4,10,'FIFO','Envases y Empaques Chile','Disponible','Paquete de 25 unidades cartón blanco.'],
+    ['AZU-001','Azúcar granulada','Insumos secos','kg','B',1250,60,300,BS,'BOD-RK02','N3 (Superior)',6,3,10,25,'FIFO','Abarrotes Maestranza','Disponible','Almacenar sobre tarima lejos de humedad.'],
+    ['MAN-001','Manteca vegetal','Grasas','kg','A',2900,14,90,BS,'BOD-RK01','N1 (Inferior)',4,3,8,20,'FEFO','Abarrotes Maestranza','Disponible','Para marraquetas, hallullas y hojaldre.'],
+    ['HUE-001','Huevos bandeja 30 u','Insumos refrigerados','bandeja','B',5200,9,12,PAS,'PAS-MESA-REF','MESA-HUE (Mesa Huevos)',1.5,1,2,5,'FEFO','Avícola Los Maitenes','Disponible','Revisar integridad al recibir bandejas.'],
+    ['SAL-001','Sal fina 1 kg','Insumos secos','unidad','C',450,20,700,BS,'BOD-RK01','N3 (Superior)',0.5,3,2,8,'FIFO','Abarrotes Maestranza','Disponible','Consumo estable diario.'],
+    ['MER-001','Mermelada de damasco 5 kg','Pastelería','balde','C',9800,3,null,BS,'BOD-RK02','N2 (Medio)',0.3,3,1,2,'FIFO','Insumos Pastelería del Sur','Disponible','Para rellenos de pasteles y tortas.'],
+    ['TOR-CAT','Torta Catalina (Ítem obsoleto depurado)','Pastelería terminada','unidad','C',12900,0,-2,COM,'COM-VIT-TOR','N1 (Inferior)',0,0,0,0,'FEFO','Producción Propia','Desactivado','Producto obsoleto recomendado para eliminación en depuración de inventario (A+S).']
   ];
 
   products = []; lots = []; counts = []; movements = [];
@@ -867,9 +899,9 @@ function ensureLocationCatalogExists(wh, rack, level) {
 
 function productDialog(id = null, duplicate = false) {
   let p = products.find(x => x.id === id), v = p || {}, title = duplicate ? 'Duplicar producto' : p ? 'Editar producto' : 'Nuevo producto';
-  const whList = [...new Set(['Bodega Seca', 'Cámara Refrigerada', 'Vitrina Refrigerada', 'Sala de Producción', ...locations.map(l => l.warehouse)])];
-  const rackList = [...new Set(['Tarima 1', 'Rack A', 'Rack B', 'Rack Frío 1', 'Exhibidor 1', ...locations.map(l => l.rack)])];
-  const levelList = [...new Set(['Nivel 1 (Base)', 'Nivel 1 (Inferior)', 'Nivel 2 (Medio)', 'Nivel 3 (Superior)', 'Nivel 1 (Frente)', ...locations.map(l => l.level)])];
+  const whList = [...new Set(['Bodega Seca (BOD)', 'Pastelería y Producción (PAS)', 'Comercial / Salón Ventas (COM)', 'Sala de Producción', ...locations.map(l => l.warehouse)])];
+  const rackList = [...new Set(['BOD-PAL-HAR', 'BOD-RK01', 'BOD-RK02', 'PAS-RK01', 'PAS-RK02', 'PAS-MESA-REF', 'COM-RK-QUE', 'COM-VIT-TOR', 'COM-VIT-CEC', 'COM-RK-JUG', 'COM-REP-GAL', 'COM-REF-PAN', 'COM-REF-CAJ', ...locations.map(l => l.rack)])];
+  const levelList = [...new Set(['N1-B1 (Saco Blanco)', 'N1-B2 (Saco Rojo)', 'N1 (Inferior)', 'N2 (Medio)', 'N3 (Superior)', 'MESA-HUE (Mesa Huevos)', 'REF-PAS-N1 (Inferior)', 'REF-PAS-N2 (Medio)', 'REF-PAS-N3 (Superior)', 'N1-I (Izq. Nivel 1)', 'N2-I (Izq. Nivel 2)', 'N3-I (Izq. Nivel 3)', 'N4-I (Izq. Nivel 4)', 'N1-D (Der. Nivel 1)', 'N2-D (Der. Nivel 2)', 'N3-D (Der. Nivel 3)', 'N4-D (Der. Nivel 4)', 'REP-INF (Repisa Inferior)', 'REP-SUP (Repisa Superior)', 'N1-N3 (Refri Zona Pan)', 'N1-N3 (Refri Zona Caja)', ...locations.map(l => l.level)])];
 
   openModal(title, `<form id="product-form" class="fields">
     ${field('Código SKU *','sku',duplicate?(v.sku||'')+'-COPIA':v.sku,'text','required maxlength="35"')}
@@ -884,9 +916,9 @@ function productDialog(id = null, duplicate = false) {
     <div class="span2" style="background:#f3f5ee; padding:10px 12px; border-radius:10px; border:1px solid #dce3d9;">
       <div class="font-bold text-xs uppercase text-emerald-900 mb-2">Ubicación física exacta (Bodega · Rack · Nivel)</div>
       <div class="grid grid-cols-3 gap-2">
-        <label>Bodega / Zona *<input name="warehouse" list="dl-wh" value="${esc(v.warehouse||'Bodega Seca')}" required></label>
-        <label>Rack / Estante *<input name="rack" list="dl-rack" value="${esc(v.rack||'Rack A')}" required></label>
-        <label>Nivel *<input name="level" list="dl-level" value="${esc(v.level||'Nivel 1 (Inferior)')}" required></label>
+        <label>Bodega / Zona *<input name="warehouse" list="dl-wh" value="${esc(v.warehouse||'Bodega Seca (BOD)')}" required></label>
+        <label>Rack / Estante *<input name="rack" list="dl-rack" value="${esc(v.rack||'BOD-RK01')}" required></label>
+        <label>Nivel *<input name="level" list="dl-level" value="${esc(v.level||'N1 (Inferior)')}" required></label>
       </div>
       <datalist id="dl-wh">${whList.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
       <datalist id="dl-rack">${rackList.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
@@ -1051,9 +1083,9 @@ function renderProducts() {
     ))
   );
 
-  const whOpts = [...new Set(['Bodega Seca', 'Cámara Refrigerada', 'Vitrina Refrigerada', ...locations.map(l => l.warehouse)])];
-  const rackOpts = [...new Set(['Tarima 1', 'Rack A', 'Rack B', 'Rack Frío 1', 'Exhibidor 1', ...locations.map(l => l.rack)])];
-  const levelOpts = [...new Set(['Nivel 1 (Base)', 'Nivel 1 (Inferior)', 'Nivel 2 (Medio)', 'Nivel 3 (Superior)', 'Nivel 1 (Frente)', ...locations.map(l => l.level)])];
+  const whOpts = [...new Set(['Bodega Seca (BOD)', 'Pastelería y Producción (PAS)', 'Comercial / Salón Ventas (COM)', ...locations.map(l => l.warehouse)])];
+  const rackOpts = [...new Set(['BOD-PAL-HAR', 'BOD-RK01', 'BOD-RK02', 'PAS-RK01', 'PAS-RK02', 'PAS-MESA-REF', 'COM-RK-QUE', 'COM-VIT-TOR', 'COM-VIT-CEC', 'COM-RK-JUG', 'COM-REP-GAL', 'COM-REF-PAN', 'COM-REF-CAJ', ...locations.map(l => l.rack)])];
+  const levelOpts = [...new Set(['N1-B1 (Saco Blanco)', 'N1-B2 (Saco Rojo)', 'N1 (Inferior)', 'N2 (Medio)', 'N3 (Superior)', 'MESA-HUE (Mesa Huevos)', 'REF-PAS-N1 (Inferior)', 'REF-PAS-N2 (Medio)', 'REF-PAS-N3 (Superior)', 'N1-I (Izq. Nivel 1)', 'N2-I (Izq. Nivel 2)', 'N3-I (Izq. Nivel 3)', 'N4-I (Izq. Nivel 4)', 'N1-D (Der. Nivel 1)', 'N2-D (Der. Nivel 2)', 'N3-D (Der. Nivel 3)', 'N4-D (Der. Nivel 4)', 'REP-INF (Repisa Inferior)', 'REP-SUP (Repisa Superior)', 'N1-N3 (Refri Zona Pan)', 'N1-N3 (Refri Zona Caja)', ...locations.map(l => l.level)])];
   const editableStatuses = ['Disponible', 'Pendiente de confirmar', 'Bajo ROP', 'En promoción', 'Bloqueado', 'Desactivado'];
 
   if ($('#product-view').value === 'cards') {
@@ -1210,9 +1242,9 @@ const moveTypes = ['Recepción', 'Producción', 'Venta', 'Transferencia', 'Promo
 function renderMoveForm() {
   let current = $('#move-type')?.value || 'Recepción', old = $('#move-product')?.value || products[0]?.id || '';
   const selProd = products.find(x => x.id === old) || products[0];
-  const whOpts = [...new Set(['Bodega Seca', 'Cámara Refrigerada', 'Vitrina Refrigerada', ...locations.map(l => l.warehouse)])];
-  const rackOpts = [...new Set(['Tarima 1', 'Rack A', 'Rack B', 'Rack Frío 1', 'Exhibidor 1', ...locations.map(l => l.rack)])];
-  const levelOpts = [...new Set(['Nivel 1 (Base)', 'Nivel 1 (Inferior)', 'Nivel 2 (Medio)', 'Nivel 3 (Superior)', 'Nivel 1 (Frente)', ...locations.map(l => l.level)])];
+  const whOpts = [...new Set(['Bodega Seca (BOD)', 'Pastelería y Producción (PAS)', 'Comercial / Salón Ventas (COM)', ...locations.map(l => l.warehouse)])];
+  const rackOpts = [...new Set(['BOD-PAL-HAR', 'BOD-RK01', 'BOD-RK02', 'PAS-RK01', 'PAS-RK02', 'PAS-MESA-REF', 'COM-RK-QUE', 'COM-VIT-TOR', 'COM-VIT-CEC', 'COM-RK-JUG', 'COM-REP-GAL', 'COM-REF-PAN', 'COM-REF-CAJ', ...locations.map(l => l.rack)])];
+  const levelOpts = [...new Set(['N1-B1 (Saco Blanco)', 'N1-B2 (Saco Rojo)', 'N1 (Inferior)', 'N2 (Medio)', 'N3 (Superior)', 'MESA-HUE (Mesa Huevos)', 'REF-PAS-N1 (Inferior)', 'REF-PAS-N2 (Medio)', 'REF-PAS-N3 (Superior)', 'N1-I (Izq. Nivel 1)', 'N2-I (Izq. Nivel 2)', 'N3-I (Izq. Nivel 3)', 'N4-I (Izq. Nivel 4)', 'N1-D (Der. Nivel 1)', 'N2-D (Der. Nivel 2)', 'N3-D (Der. Nivel 3)', 'N4-D (Der. Nivel 4)', 'REP-INF (Repisa Inferior)', 'REP-SUP (Repisa Superior)', 'N1-N3 (Refri Zona Pan)', 'N1-N3 (Refri Zona Caja)', ...locations.map(l => l.level)])];
 
   $('#move-form').innerHTML = `
     ${sel('Tipo de operación', 'type', moveTypes, current).replace('id="f-type"', 'id="move-type"')}
@@ -1234,9 +1266,9 @@ function renderMoveForm() {
     <div class="span2" style="background:#f3f5ee; padding:10px 12px; border-radius:10px; border:1px solid #dce3d9;">
       <div class="font-bold text-xs uppercase text-emerald-900 mb-2">Ubicación destino (Bodega · Rack · Nivel)</div>
       <div class="grid grid-cols-3 gap-2">
-        <label>Bodega<input id="move-wh" name="warehouse" list="m-wh" value="${selProd ? esc(selProd.warehouse) : 'Bodega Seca'}"></label>
-        <label>Rack<input id="move-rack" name="rack" list="m-rack" value="${selProd ? esc(selProd.rack) : 'Rack A'}"></label>
-        <label>Nivel<input id="move-level" name="level" list="m-level" value="${selProd ? esc(selProd.level) : 'Nivel 1 (Inferior)'}"></label>
+        <label>Bodega<input id="move-wh" name="warehouse" list="m-wh" value="${selProd ? esc(selProd.warehouse) : 'Bodega Seca (BOD)'}"></label>
+        <label>Rack<input id="move-rack" name="rack" list="m-rack" value="${selProd ? esc(selProd.rack) : 'BOD-RK01'}"></label>
+        <label>Nivel<input id="move-level" name="level" list="m-level" value="${selProd ? esc(selProd.level) : 'N1 (Inferior)'}"></label>
       </div>
       <datalist id="m-wh">${whOpts.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
       <datalist id="m-rack">${rackOpts.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
@@ -1449,9 +1481,9 @@ function renderDashboard() {
 }
 
 function renderLots() {
-  const whOpts = [...new Set(['Bodega Seca', 'Cámara Refrigerada', 'Vitrina Refrigerada', ...locations.map(l => l.warehouse)])];
-  const rackOpts = [...new Set(['Tarima 1', 'Rack A', 'Rack B', 'Rack Frío 1', 'Exhibidor 1', ...locations.map(l => l.rack)])];
-  const levelOpts = [...new Set(['Nivel 1 (Base)', 'Nivel 1 (Inferior)', 'Nivel 2 (Medio)', 'Nivel 3 (Superior)', 'Nivel 1 (Frente)', ...locations.map(l => l.level)])];
+  const whOpts = [...new Set(['Bodega Seca (BOD)', 'Pastelería y Producción (PAS)', 'Comercial / Salón Ventas (COM)', ...locations.map(l => l.warehouse)])];
+  const rackOpts = [...new Set(['BOD-PAL-HAR', 'BOD-RK01', 'BOD-RK02', 'PAS-RK01', 'PAS-RK02', 'PAS-MESA-REF', 'COM-RK-QUE', 'COM-VIT-TOR', 'COM-VIT-CEC', 'COM-RK-JUG', 'COM-REP-GAL', 'COM-REF-PAN', 'COM-REF-CAJ', ...locations.map(l => l.rack)])];
+  const levelOpts = [...new Set(['N1-B1 (Saco Blanco)', 'N1-B2 (Saco Rojo)', 'N1 (Inferior)', 'N2 (Medio)', 'N3 (Superior)', 'MESA-HUE (Mesa Huevos)', 'REF-PAS-N1 (Inferior)', 'REF-PAS-N2 (Medio)', 'REF-PAS-N3 (Superior)', 'N1-I (Izq. Nivel 1)', 'N2-I (Izq. Nivel 2)', 'N3-I (Izq. Nivel 3)', 'N4-I (Izq. Nivel 4)', 'N1-D (Der. Nivel 1)', 'N2-D (Der. Nivel 2)', 'N3-D (Der. Nivel 3)', 'N4-D (Der. Nivel 4)', 'REP-INF (Repisa Inferior)', 'REP-SUP (Repisa Superior)', 'N1-N3 (Refri Zona Pan)', 'N1-N3 (Refri Zona Caja)', ...locations.map(l => l.level)])];
 
   $('#lot-list').innerHTML = `<table>
     <thead>
@@ -2763,9 +2795,46 @@ async function cloudStartSession(user) {
     $('#cloud-email').value = '';
     $('#cloud-password').value = '';
     const hasCloudRecords = cloudArrayNames.some(name => (cloudLatest[name] || []).length > 0);
-    cloudSetStatus(hasCloudRecords
-      ? 'Conectado · cambios sincronizados en tiempo real'
-      : 'Conectado · Firestore no tiene registros; no se importaron datos locales');
+    if (!hasCloudRecords) {
+      seed();
+      cloudReady = true;
+      cloudBaseline = {products: [], lots: [], suppliers: [], locations: [], people: [], counts: [], movements: [], settings: {}};
+      cloudLastQueuedState = cloudClone(cloudBaseline);
+      saveState();
+      cloudSetStatus('Conectado · catálogo y mapa de bodega cargados en Firestore');
+    } else {
+      // Limpiar ubicaciones viejas en Firestore y sincronizar el nuevo mapa de bodega y ubicaciones de productos
+      const oldWhNames = new Set(['Bodega Seca', 'Cámara Refrigerada', 'Vitrina Refrigerada']);
+      const hasOldLocations = (cloudLatest.locations || []).some(l => oldWhNames.has(l.warehouse));
+      const hasOldProdLocs = (cloudLatest.products || []).some(p => oldWhNames.has(p.warehouse));
+      if (hasOldLocations || hasOldProdLocs) {
+        const tempSeed = (() => {
+          const prev = {products, lots, suppliers, locations, people, counts, movements, settings};
+          seed();
+          const res = {locations: cloudClone(locations), products: cloudClone(products)};
+          ({products, lots, suppliers, locations, people, counts, movements, settings} = prev);
+          return res;
+        })();
+        const locMapBySku = new Map(tempSeed.products.map(p => [p.sku, {warehouse: p.warehouse, rack: p.rack, level: p.level, location: p.location}]));
+        locations = tempSeed.locations;
+        products.forEach(p => {
+          const mapped = locMapBySku.get(p.sku);
+          if (mapped && oldWhNames.has(p.warehouse)) {
+            Object.assign(p, mapped);
+          }
+        });
+        lots.forEach(l => {
+          const mapped = locMapBySku.get(l.sku);
+          if (mapped && oldWhNames.has(l.warehouse)) {
+            Object.assign(l, mapped);
+          }
+        });
+        saveState();
+        cloudSetStatus('Conectado · mapa de bodega actualizado y ubicaciones viejas eliminadas de Firestore');
+      } else {
+        cloudSetStatus('Conectado · cambios sincronizados en tiempo real');
+      }
+    }
   } catch (error) {
     console.error('No se pudo iniciar la sincronización del WMS.', error);
     document.getElementById('cloud-auth-error').textContent =
