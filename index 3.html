@@ -421,7 +421,7 @@ body:not(.cloud-authenticated) .app,body:not(.cloud-authenticated) #modal,body:n
 
 <script>
 // ==================== BASE: ESTADO Y UTILIDADES ====================
-const KEY = 'wms-espiga-v5';
+const KEY = 'wms-espiga-v6';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -504,12 +504,9 @@ function seed() {
     [COM,'COM-RK-QUE','N1 (Inferior)','Muralla Horneados · Pan Pascua','Pan de pascua en bolsa y productos horneados grandes.'],
     [COM,'COM-RK-QUE','N2 (Medio)','Muralla Horneados · Queques','Queques en bolsa y productos horneados empacados por día.'],
     [COM,'COM-RK-QUE','N3 (Superior)','Muralla Horneados · Secos','Queques y horneados secos en bolsa de exhibición superior.'],
-    [COM,'COM-VIT-TOR','N1 (Inferior)','Vitrina Tortas · Grandes','Tortas grandes enteras (FEFO al frente, rebaja 50% al 4° día).'],
-    [COM,'COM-VIT-TOR','N2 (Medio)','Vitrina Tortas · Pasteles','Pasteles pequeños y mitades / mendocinos.'],
-    [COM,'COM-VIT-TOR','N3 (Superior)','Vitrina Tortas · Donas','Donas y bollería dulce de exhibición.'],
-    [COM,'COM-VIT-CEC','N1 (Inferior)','Vitrina Cecinas · Fiambres','Cecinas enteras/laminadas, vienesas y pichanga.'],
-    [COM,'COM-VIT-CEC','N2 (Medio)','Vitrina Cecinas · Quesos','Quesos laminados/trozos y patés.'],
-    [COM,'COM-VIT-CEC','N3 (Superior)','Vitrina Cecinas · Lácteos','Lácteos, mantequilla y margarina.'],
+    [COM,'COM-VIT-TOR','N1 (Inferior)','Vitrina Tortas · Nivel 1','Tortas grandes enteras (FEFO al frente, rebaja 50% al 4° día).'],
+    [COM,'COM-VIT-TOR','N2 (Superior)','Vitrina Tortas · Nivel 2','Pasteles pequeños, mendocinos, donas y bollería dulce de exhibición.'],
+    [COM,'COM-VIT-CEC','N1 (Nivel Único)','Vitrina Cecinas · Nivel Único','Cecinas enteras/laminadas, vienesas, pichanga, quesos, patés, lácteos, mantequilla y margarina.'],
     [COM,'COM-RK-JUG','N1-I (Izq. Nivel 1)','Té y Café','3 tipos de té y café Nescafé del mismo tamaño.'],
     [COM,'COM-RK-JUG','N2-I (Izq. Nivel 2)','Salsas y Queso Rallado','4 cajas medianas (ají, mostaza, mayo, ketchup) y queso rallado.'],
     [COM,'COM-RK-JUG','N3-I (Izq. Nivel 3)','Leches en Caja','Leche Soprole, leche Colún, leche de chocolate (Requete Patitas).'],
@@ -528,8 +525,8 @@ function seed() {
   const P = [
     ['HAR-001','Harina tradicional 25 kg','Insumos secos','saco','A',21500,60,120,BS,'BOD-PAL-HAR','N1-B1 (Saco Blanco)',6,2,10,22,'FEFO','Molinos del Pacífico','Disponible','60 sacos por camión, 2 camiones semanales.'],
     ['HAR-002','Harina integral 25 kg','Insumos secos','saco','B',23900,15,95,BS,'BOD-PAL-HAR','N1-B2 (Saco Rojo)',2,2,4,8,'FEFO','Molinos del Pacífico','Disponible','Para pan integral y multisemillas.'],
-    ['CEC-001','Queso mantecoso laminado','Lácteos y cecinas','kg','A',7800,12,6,COM,'COM-VIT-CEC','N2 (Medio)',2.5,2,3,9,'FEFO','Lácteos del Maule (Vinter/San Jorge)','Disponible','Control FEFO estricto, pedidos martes y viernes.'],
-    ['CEC-002','Jamón cocido Vinter laminado','Lácteos y cecinas','kg','B',6900,8,3,COM,'COM-VIT-CEC','N1 (Inferior)',1.5,1,2,4,'FEFO','Lácteos del Maule (Vinter/San Jorge)','Disponible','Mantener refrigerado entre 2 °C y 6 °C.'],
+    ['CEC-001','Queso mantecoso laminado','Lácteos y cecinas','kg','A',7800,12,6,COM,'COM-VIT-CEC','N1 (Nivel Único)',2.5,2,3,9,'FEFO','Lácteos del Maule (Vinter/San Jorge)','Disponible','Control FEFO estricto, pedidos martes y viernes.'],
+    ['CEC-002','Jamón cocido Vinter laminado','Lácteos y cecinas','kg','B',6900,8,3,COM,'COM-VIT-CEC','N1 (Nivel Único)',1.5,1,2,4,'FEFO','Lácteos del Maule (Vinter/San Jorge)','Disponible','Mantener refrigerado entre 2 °C y 6 °C.'],
     ['LAC-001','Leche entera Colún 1 L','Lácteos y cecinas','litro','B',1150,24,18,COM,'COM-RK-JUG','N3-I (Izq. Nivel 3)',4,2,6,14,'FEFO','Colún Distribución','Disponible','Insumo para cremas pasteleras y masas dulces.'],
     ['LEV-001','Levadura fresca 500 g','Insumos refrigerados','unidad','A',2300,10,2,PAS,'PAS-MESA-REF','REF-PAS-N1 (Inferior)',3,1,2,5,'FEFO','Distribuidora Levaduras Sur','Disponible','Crítico para fermentación diaria de panadería.'],
     ['PAS-001','Premezcla de pastelería 10 kg','Pastelería','saco','B',16500,5,60,BS,'BOD-RK01','N2 (Medio)',0.8,3,2,5,'FEFO','Insumos Pastelería del Sur','Disponible','Base para bizcochos de pastelería.'],
@@ -901,7 +898,7 @@ function productDialog(id = null, duplicate = false) {
   let p = products.find(x => x.id === id), v = p || {}, title = duplicate ? 'Duplicar producto' : p ? 'Editar producto' : 'Nuevo producto';
   const whList = [...new Set(['Bodega Seca (BOD)', 'Pastelería y Producción (PAS)', 'Comercial / Salón Ventas (COM)', 'Sala de Producción', ...locations.map(l => l.warehouse)])];
   const rackList = [...new Set(['BOD-PAL-HAR', 'BOD-RK01', 'BOD-RK02', 'PAS-RK01', 'PAS-RK02', 'PAS-MESA-REF', 'COM-RK-QUE', 'COM-VIT-TOR', 'COM-VIT-CEC', 'COM-RK-JUG', 'COM-REP-GAL', 'COM-REF-PAN', 'COM-REF-CAJ', ...locations.map(l => l.rack)])];
-  const levelList = [...new Set(['N1-B1 (Saco Blanco)', 'N1-B2 (Saco Rojo)', 'N1 (Inferior)', 'N2 (Medio)', 'N3 (Superior)', 'MESA-HUE (Mesa Huevos)', 'REF-PAS-N1 (Inferior)', 'REF-PAS-N2 (Medio)', 'REF-PAS-N3 (Superior)', 'N1-I (Izq. Nivel 1)', 'N2-I (Izq. Nivel 2)', 'N3-I (Izq. Nivel 3)', 'N4-I (Izq. Nivel 4)', 'N1-D (Der. Nivel 1)', 'N2-D (Der. Nivel 2)', 'N3-D (Der. Nivel 3)', 'N4-D (Der. Nivel 4)', 'REP-INF (Repisa Inferior)', 'REP-SUP (Repisa Superior)', 'N1-N3 (Refri Zona Pan)', 'N1-N3 (Refri Zona Caja)', ...locations.map(l => l.level)])];
+  const levelList = [...new Set(['N1-B1 (Saco Blanco)', 'N1-B2 (Saco Rojo)', 'N1 (Nivel Único)', 'N1 (Inferior)', 'N2 (Medio)', 'N3 (Superior)', 'MESA-HUE (Mesa Huevos)', 'REF-PAS-N1 (Inferior)', 'REF-PAS-N2 (Medio)', 'REF-PAS-N3 (Superior)', 'N1-I (Izq. Nivel 1)', 'N2-I (Izq. Nivel 2)', 'N3-I (Izq. Nivel 3)', 'N4-I (Izq. Nivel 4)', 'N1-D (Der. Nivel 1)', 'N2-D (Der. Nivel 2)', 'N3-D (Der. Nivel 3)', 'N4-D (Der. Nivel 4)', 'REP-INF (Repisa Inferior)', 'REP-SUP (Repisa Superior)', 'N1-N3 (Refri Zona Pan)', 'N1-N3 (Refri Zona Caja)', ...locations.map(l => l.level)])];
 
   openModal(title, `<form id="product-form" class="fields">
     ${field('Código SKU *','sku',duplicate?(v.sku||'')+'-COPIA':v.sku,'text','required maxlength="35"')}
@@ -1085,7 +1082,7 @@ function renderProducts() {
 
   const whOpts = [...new Set(['Bodega Seca (BOD)', 'Pastelería y Producción (PAS)', 'Comercial / Salón Ventas (COM)', ...locations.map(l => l.warehouse)])];
   const rackOpts = [...new Set(['BOD-PAL-HAR', 'BOD-RK01', 'BOD-RK02', 'PAS-RK01', 'PAS-RK02', 'PAS-MESA-REF', 'COM-RK-QUE', 'COM-VIT-TOR', 'COM-VIT-CEC', 'COM-RK-JUG', 'COM-REP-GAL', 'COM-REF-PAN', 'COM-REF-CAJ', ...locations.map(l => l.rack)])];
-  const levelOpts = [...new Set(['N1-B1 (Saco Blanco)', 'N1-B2 (Saco Rojo)', 'N1 (Inferior)', 'N2 (Medio)', 'N3 (Superior)', 'MESA-HUE (Mesa Huevos)', 'REF-PAS-N1 (Inferior)', 'REF-PAS-N2 (Medio)', 'REF-PAS-N3 (Superior)', 'N1-I (Izq. Nivel 1)', 'N2-I (Izq. Nivel 2)', 'N3-I (Izq. Nivel 3)', 'N4-I (Izq. Nivel 4)', 'N1-D (Der. Nivel 1)', 'N2-D (Der. Nivel 2)', 'N3-D (Der. Nivel 3)', 'N4-D (Der. Nivel 4)', 'REP-INF (Repisa Inferior)', 'REP-SUP (Repisa Superior)', 'N1-N3 (Refri Zona Pan)', 'N1-N3 (Refri Zona Caja)', ...locations.map(l => l.level)])];
+  const levelOpts = [...new Set(['N1-B1 (Saco Blanco)', 'N1-B2 (Saco Rojo)', 'N1 (Nivel Único)', 'N1 (Inferior)', 'N2 (Medio)', 'N3 (Superior)', 'MESA-HUE (Mesa Huevos)', 'REF-PAS-N1 (Inferior)', 'REF-PAS-N2 (Medio)', 'REF-PAS-N3 (Superior)', 'N1-I (Izq. Nivel 1)', 'N2-I (Izq. Nivel 2)', 'N3-I (Izq. Nivel 3)', 'N4-I (Izq. Nivel 4)', 'N1-D (Der. Nivel 1)', 'N2-D (Der. Nivel 2)', 'N3-D (Der. Nivel 3)', 'N4-D (Der. Nivel 4)', 'REP-INF (Repisa Inferior)', 'REP-SUP (Repisa Superior)', 'N1-N3 (Refri Zona Pan)', 'N1-N3 (Refri Zona Caja)', ...locations.map(l => l.level)])];
   const editableStatuses = ['Disponible', 'Pendiente de confirmar', 'Bajo ROP', 'En promoción', 'Bloqueado', 'Desactivado'];
 
   if ($('#product-view').value === 'cards') {
@@ -1244,7 +1241,7 @@ function renderMoveForm() {
   const selProd = products.find(x => x.id === old) || products[0];
   const whOpts = [...new Set(['Bodega Seca (BOD)', 'Pastelería y Producción (PAS)', 'Comercial / Salón Ventas (COM)', ...locations.map(l => l.warehouse)])];
   const rackOpts = [...new Set(['BOD-PAL-HAR', 'BOD-RK01', 'BOD-RK02', 'PAS-RK01', 'PAS-RK02', 'PAS-MESA-REF', 'COM-RK-QUE', 'COM-VIT-TOR', 'COM-VIT-CEC', 'COM-RK-JUG', 'COM-REP-GAL', 'COM-REF-PAN', 'COM-REF-CAJ', ...locations.map(l => l.rack)])];
-  const levelOpts = [...new Set(['N1-B1 (Saco Blanco)', 'N1-B2 (Saco Rojo)', 'N1 (Inferior)', 'N2 (Medio)', 'N3 (Superior)', 'MESA-HUE (Mesa Huevos)', 'REF-PAS-N1 (Inferior)', 'REF-PAS-N2 (Medio)', 'REF-PAS-N3 (Superior)', 'N1-I (Izq. Nivel 1)', 'N2-I (Izq. Nivel 2)', 'N3-I (Izq. Nivel 3)', 'N4-I (Izq. Nivel 4)', 'N1-D (Der. Nivel 1)', 'N2-D (Der. Nivel 2)', 'N3-D (Der. Nivel 3)', 'N4-D (Der. Nivel 4)', 'REP-INF (Repisa Inferior)', 'REP-SUP (Repisa Superior)', 'N1-N3 (Refri Zona Pan)', 'N1-N3 (Refri Zona Caja)', ...locations.map(l => l.level)])];
+  const levelOpts = [...new Set(['N1-B1 (Saco Blanco)', 'N1-B2 (Saco Rojo)', 'N1 (Nivel Único)', 'N1 (Inferior)', 'N2 (Medio)', 'N3 (Superior)', 'MESA-HUE (Mesa Huevos)', 'REF-PAS-N1 (Inferior)', 'REF-PAS-N2 (Medio)', 'REF-PAS-N3 (Superior)', 'N1-I (Izq. Nivel 1)', 'N2-I (Izq. Nivel 2)', 'N3-I (Izq. Nivel 3)', 'N4-I (Izq. Nivel 4)', 'N1-D (Der. Nivel 1)', 'N2-D (Der. Nivel 2)', 'N3-D (Der. Nivel 3)', 'N4-D (Der. Nivel 4)', 'REP-INF (Repisa Inferior)', 'REP-SUP (Repisa Superior)', 'N1-N3 (Refri Zona Pan)', 'N1-N3 (Refri Zona Caja)', ...locations.map(l => l.level)])];
 
   $('#move-form').innerHTML = `
     ${sel('Tipo de operación', 'type', moveTypes, current).replace('id="f-type"', 'id="move-type"')}
@@ -1483,7 +1480,7 @@ function renderDashboard() {
 function renderLots() {
   const whOpts = [...new Set(['Bodega Seca (BOD)', 'Pastelería y Producción (PAS)', 'Comercial / Salón Ventas (COM)', ...locations.map(l => l.warehouse)])];
   const rackOpts = [...new Set(['BOD-PAL-HAR', 'BOD-RK01', 'BOD-RK02', 'PAS-RK01', 'PAS-RK02', 'PAS-MESA-REF', 'COM-RK-QUE', 'COM-VIT-TOR', 'COM-VIT-CEC', 'COM-RK-JUG', 'COM-REP-GAL', 'COM-REF-PAN', 'COM-REF-CAJ', ...locations.map(l => l.rack)])];
-  const levelOpts = [...new Set(['N1-B1 (Saco Blanco)', 'N1-B2 (Saco Rojo)', 'N1 (Inferior)', 'N2 (Medio)', 'N3 (Superior)', 'MESA-HUE (Mesa Huevos)', 'REF-PAS-N1 (Inferior)', 'REF-PAS-N2 (Medio)', 'REF-PAS-N3 (Superior)', 'N1-I (Izq. Nivel 1)', 'N2-I (Izq. Nivel 2)', 'N3-I (Izq. Nivel 3)', 'N4-I (Izq. Nivel 4)', 'N1-D (Der. Nivel 1)', 'N2-D (Der. Nivel 2)', 'N3-D (Der. Nivel 3)', 'N4-D (Der. Nivel 4)', 'REP-INF (Repisa Inferior)', 'REP-SUP (Repisa Superior)', 'N1-N3 (Refri Zona Pan)', 'N1-N3 (Refri Zona Caja)', ...locations.map(l => l.level)])];
+  const levelOpts = [...new Set(['N1-B1 (Saco Blanco)', 'N1-B2 (Saco Rojo)', 'N1 (Nivel Único)', 'N1 (Inferior)', 'N2 (Medio)', 'N3 (Superior)', 'MESA-HUE (Mesa Huevos)', 'REF-PAS-N1 (Inferior)', 'REF-PAS-N2 (Medio)', 'REF-PAS-N3 (Superior)', 'N1-I (Izq. Nivel 1)', 'N2-I (Izq. Nivel 2)', 'N3-I (Izq. Nivel 3)', 'N4-I (Izq. Nivel 4)', 'N1-D (Der. Nivel 1)', 'N2-D (Der. Nivel 2)', 'N3-D (Der. Nivel 3)', 'N4-D (Der. Nivel 4)', 'REP-INF (Repisa Inferior)', 'REP-SUP (Repisa Superior)', 'N1-N3 (Refri Zona Pan)', 'N1-N3 (Refri Zona Caja)', ...locations.map(l => l.level)])];
 
   $('#lot-list').innerHTML = `<table>
     <thead>
@@ -2807,7 +2804,9 @@ async function cloudStartSession(user) {
       const oldWhNames = new Set(['Bodega Seca', 'Cámara Refrigerada', 'Vitrina Refrigerada']);
       const hasOldLocations = (cloudLatest.locations || []).some(l => oldWhNames.has(l.warehouse));
       const hasOldProdLocs = (cloudLatest.products || []).some(p => oldWhNames.has(p.warehouse));
-      if (hasOldLocations || hasOldProdLocs) {
+      const vitLocs = (cloudLatest.locations || []).filter(l => l.rack === 'COM-VIT-TOR' || l.rack === 'COM-VIT-CEC');
+      const hasOldVitLevels = vitLocs.length !== 3 || vitLocs.some(l => l.rack === 'COM-VIT-CEC' && l.level !== 'N1 (Nivel Único)');
+      if (hasOldLocations || hasOldProdLocs || hasOldVitLevels) {
         const tempSeed = (() => {
           const prev = {products, lots, suppliers, locations, people, counts, movements, settings};
           seed();
@@ -2817,20 +2816,23 @@ async function cloudStartSession(user) {
         })();
         const locMapBySku = new Map(tempSeed.products.map(p => [p.sku, {warehouse: p.warehouse, rack: p.rack, level: p.level, location: p.location}]));
         locations = tempSeed.locations;
-        products.forEach(p => {
-          const mapped = locMapBySku.get(p.sku);
-          if (mapped && oldWhNames.has(p.warehouse)) {
-            Object.assign(p, mapped);
+        const fixItemLoc = item => {
+          const mapped = locMapBySku.get(item.sku);
+          if (mapped && oldWhNames.has(item.warehouse)) {
+            Object.assign(item, mapped);
           }
-        });
-        lots.forEach(l => {
-          const mapped = locMapBySku.get(l.sku);
-          if (mapped && oldWhNames.has(l.warehouse)) {
-            Object.assign(l, mapped);
+          if (item.rack === 'COM-VIT-CEC') {
+            item.level = 'N1 (Nivel Único)';
+            item.location = formatLoc(item.warehouse, item.rack, item.level);
+          } else if (item.rack === 'COM-VIT-TOR' && item.level !== 'N1 (Inferior)' && item.level !== 'N2 (Superior)') {
+            item.level = 'N2 (Superior)';
+            item.location = formatLoc(item.warehouse, item.rack, item.level);
           }
-        });
+        };
+        products.forEach(fixItemLoc);
+        lots.forEach(fixItemLoc);
         saveState();
-        cloudSetStatus('Conectado · mapa de bodega actualizado y ubicaciones viejas eliminadas de Firestore');
+        cloudSetStatus('Conectado · vitrinas COM-VIT-TOR (2 niveles) y COM-VIT-CEC (1 nivel) actualizadas en Firestore');
       } else {
         cloudSetStatus('Conectado · cambios sincronizados en tiempo real');
       }
